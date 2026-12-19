@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="UTF-8">
@@ -1106,10 +1106,7 @@ window.addEventListener('load', function () {
   }
 
   async function snapshot() {
-    var mem = await sh("dumpsys meminfo | sed -n '/Total PSS by process:/,/Total PSS by OOM adjustment:/p'");
-    var fgOut = await sh('dumpsys activity activities | grep ResumedActivity');
-    var info = await sh('head -3 /proc/meminfo');
-    var meta = await readMeta();
+    var res = await Promise.all([sh("dumpsys meminfo | sed -n '/Total PSS by process:/,/Total PSS by OOM adjustment:/p'"), sh('dumpsys activity activities | grep ResumedActivity'), sh('head -3 /proc/meminfo'), readMeta()]); var mem = res[0], fgOut = res[1], info = res[2], meta = res[3];
     var fgm = fgOut.match(/ResumedActivity: ActivityRecord\{\S+ u\d+ ([\w.]+)\//);
     var fg = fgm ? fgm[1] : null;
     var apps = {}, re = /^\s*([\d,]+)K:\s+(\S+)\s+\(pid\s+(\d+)(.*?)\)/;
@@ -1155,8 +1152,7 @@ window.addEventListener('load', function () {
 
   async function endTask(pkg) {
     if (!/^[A-Za-z0-9_.]+$/.test(pkg)) return;
-    try { await sh('am force-stop ' + pkg); } catch (e) {}
-    await refresh();
+    try { if (state.data) { state.data.apps = state.data.apps.filter(function (a) { return a.pkg !== pkg; }); render(); } } catch (e) {} sh('am force-stop ' + pkg).catch(function () {}).then(function () { setTimeout(refresh, 1500); });
   }
 
   function close() { clearInterval(state.timer); var o = $('tm-overlay'); if (o) o.remove(); }
@@ -1683,19 +1679,19 @@ function openBridgeControl() {
     </div>
     <div style="display:flex;align-items:center;gap:3px;">
       <div id="dot-digi" style="width:8px;height:8px;border-radius:50%;background:#ef5350;transition:background 0.5s;"></div>
-      <span style="font-size:10px;color:#888;">DIGI</span>
+      <span style="font-size:10px;color:#888;">DG</span>
     </div>
     <div style="display:flex;align-items:center;gap:3px;">
       <div id="dot-bridge" style="width:8px;height:8px;border-radius:50%;background:#ef5350;transition:background 0.5s;"></div>
-      <span style="font-size:10px;color:#888;">Bridge</span>
+      <span style="font-size:10px;color:#888;">B1</span>
     </div>
     <div style="display:flex;align-items:center;gap:3px;">
       <div id="dot-box" style="width:8px;height:8px;border-radius:50%;background:#ef5350;transition:background 0.5s;"></div>
-      <span style="font-size:10px;color:#888;">Box</span>
+      <span style="font-size:10px;color:#888;">BX</span>
     </div>
     <div style="display:flex;align-items:center;gap:3px;">
       <div id="dot-boxbr" style="width:8px;height:8px;border-radius:50%;background:#ef5350;transition:background 0.5s;"></div>
-      <span style="font-size:10px;color:#888;">BoxBr</span>
+      <span style="font-size:10px;color:#888;">B2</span>
     </div>
   </div>
   <div style="display:flex;align-items:center;gap:10px;">
@@ -2878,7 +2874,7 @@ function tvOff() {
     refreshRunningApps();
   }
 
-  function refreshRunningApps() {
+  function refreshRunningApps() { if (document.getElementById('tm-overlay')) return;
     if (!document.getElementById('running-apps-tray')) return; // only poll while the sheet is open
     if (!digiWs || digiWs.readyState !== WebSocket.OPEN) return;
     digiWs.send(JSON.stringify({action: 'get_running_apps'}));

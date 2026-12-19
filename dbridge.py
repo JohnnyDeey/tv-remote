@@ -191,7 +191,7 @@ async def handler(websocket):
                 continue
 
             elif action == "get_running_apps":
-                await websocket.send(json.dumps({"status": "ok", "running_apps": real_running_apps()}))
+                await websocket.send(json.dumps({"status": "ok", "running_apps": await asyncio.to_thread(real_running_apps)}))
                 continue
 
             elif action == "exit_app":
@@ -218,7 +218,7 @@ async def handler(websocket):
                 if not any(re.fullmatch(pat, cmd) for pat in SHELL_ALLOW):
                     await websocket.send(json.dumps({"status": "error", "msg": "command not allowed", "id": data.get("id")}))
                     continue
-                r = subprocess.run(ADB + [cmd], capture_output=True, text=True, timeout=20)
+                r = await asyncio.to_thread(subprocess.run, ADB + [cmd], capture_output=True, text=True, timeout=20)
                 await websocket.send(json.dumps({"status": "ok", "id": data.get("id"), "output": r.stdout}))
                 continue
 
