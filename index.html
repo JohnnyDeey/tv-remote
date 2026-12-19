@@ -4355,8 +4355,46 @@ window._digiRetry = setTimeout(connectDigi, Math.min(1000 * (digiFailCount + 1),
     var boxCard = document.createElement('div'); boxCard.className = 'set-card';
     boxCard.innerHTML = '<div class="set-title">\uD83D\uDCE6 TV box <span class="set-dot" id="set-dot-box" style="background:#ef5350"></span></div>' +
       '<div class="set-row"><input id="box-ip-input" class="set-in" type="text" inputmode="decimal" placeholder="192.168.68.x"><button class="set-btn" id="box-ip-save">Save</button></div>' +
-      '<div class="set-sub">The box bridge listens on port 8765 (Termux on the box).</div>';
-    panes.box.appendChild(boxCard);
+      '<div class="set-sub">The box bridge listens on port 8765 (Termux on the box).</div>' +
+      '<div class="set-row" style="justify-content:space-between;"><span class="set-sub">Wi-Fi on the box</span><button class="set-btn" id="box-wifi-sw" style="padding:7px 14px;font-size:12px;">...</button></div>' +
+      '<div class="set-sub" id="box-wifi-note"></div>';
+    function boxShell(cmd) {
+      return new Promise(function (res, rej) {
+        var ip = (window.boxIpNow ? window.boxIpNow() : (localStorage.getItem('box_ip') || '192.168.68.116'));
+        var ws, id = 'bw' + Date.now(), done = false, tm;
+        var fin = function (ok, v) { if (done) return; done = true; clearTimeout(tm); try { ws.close(); } catch (e) {} if (ok) res(v); else rej(v); };
+        tm = setTimeout(function () { fin(false, new Error('timeout')); }, 12000);
+        try { ws = new WebSocket('ws://' + ip + ':8765'); } catch (e) { fin(false, e); return; }
+        ws.onopen = function () { ws.send(JSON.stringify({ action: 'shell', command: cmd, id: id })); };
+        ws.onmessage = function (e) { try { var d = JSON.parse(e.data); if (d.id !== id) return; if (d.status === 'ok') fin(true, d.output || ''); else fin(false, new Error(d.msg || 'error')); } catch (x) {} };
+        ws.onerror = function () { fin(false, new Error('unreachable')); };
+      });
+    }
+    function wireWifiSwitch() {
+      var sw = boxCard.querySelector('#box-wifi-sw'), note = boxCard.querySelector('#box-wifi-note'), on = null;
+      function paint() { sw.textContent = on === null ? '...' : (on ? 'ON' : 'OFF'); sw.style.borderColor = on ? '#66bb6a' : ''; sw.style.color = on ? '#66bb6a' : ''; }
+      function read() {
+        boxShell('cmd wifi status | head -n 2').then(function (o) {
+          on = /Wifi is enabled/i.test(o); paint();
+          note.textContent = on ? 'Wi-Fi is on. With the cable plugged in, the box still uses the cable.' : 'Wi-Fi is off. Turn it on, then unplug the cable to use Wi-Fi.';
+        }).catch(function () { on = null; paint(); note.textContent = 'Box not reachable'; });
+      }
+      window._boxWifiRead = read;
+      sw.onclick = async function () {
+        if (on === null) { read(); return; }
+        if (on) {
+          var ok = true;
+          try { ok = await askConfirm('Turn the box Wi-Fi off?', 'If the box has no cable, it will lose its connection and you will not be able to turn Wi-Fi back on from here.', 'Turn off'); } catch (e) {}
+          if (!ok) return;
+        }
+        var want = on ? 'disabled' : 'enabled'; sw.disabled = true;
+        boxShell('cmd wifi set-wifi-enabled ' + want).then(function () { return boxShell('cmd wifi set-scan-always-available ' + want); })
+          .then(function () { setTimeout(function () { sw.disabled = false; read(); }, 1500); })
+          .catch(function () { sw.disabled = false; toast('Could not reach the box'); });
+      };
+      read();
+    }
+    panes.box.appendChild(boxCard); wireWifiSwitch();
     panes.box.appendChild(tiles([
       tile(ICON.wifi, 'Wi-Fi', function () { closeSettings(); openBoxWifi(); }),
       tile(ICON.task, 'Tasks', function () { closeSettings(); try { switchDevice('box'); } catch (e) {} openTaskManager(); })
@@ -4371,7 +4409,7 @@ window._digiRetry = setTimeout(connectDigi, Math.min(1000 * (digiFailCount + 1),
     function sel(k) {
       Object.keys(panes).forEach(function (p) { panes[p].style.display = p === k ? 'flex' : 'none'; btns[p].className = p === k ? 'on' : ''; });
       try { localStorage.setItem('set_tab', k); } catch (e) {}
-      if (k === 'box') { var i = document.getElementById('box-ip-input'); if (i) { try { i.value = localStorage.getItem('box_ip') || '192.168.68.116'; } catch (e) {} } }
+      if (k === 'box') { if (window._boxWifiRead) window._boxWifiRead(); var i = document.getElementById('box-ip-input'); if (i) { try { i.value = localStorage.getItem('box_ip') || '192.168.68.116'; } catch (e) {} } }
     }
     defs.forEach(function (d) {
       var b = document.createElement('button'); b.innerHTML = '<span style="font-size:18px;">' + d[1] + '</span><span>' + d[2] + '</span>';
