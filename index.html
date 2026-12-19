@@ -1,4 +1,4 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="UTF-8">
@@ -1030,7 +1030,7 @@ function fillSettings() {
   try {
     NET_PROFILES.forEach(function (p, i) {
       var b = document.getElementById('np' + i + '-bridge'), t = document.getElementById('np' + i + '-tv');
-      if (b) b.value = p.bridge; if (t) t.value = p.tv;
+      if (b) b.value = p.bridge; if (t) t.value = p.tv; var x = document.getElementById('np' + i + '-box'); if (x) x.value = p.box || '';
     });
   } catch (e) {}
   var link = document.getElementById('set-link');
@@ -1041,9 +1041,9 @@ function saveProfiles() {
   for (var i = 0; i < NET_PROFILES.length; i++) {
     var b = document.getElementById('np' + i + '-bridge').value.trim(), t = document.getElementById('np' + i + '-tv').value.trim();
     if (!ok.test(b) || !ok.test(t)) { showToast('Check the addresses in ' + NET_PROFILES[i].name); return; }
-    list.push({ bridge: b, tv: t });
+    var bx = (document.getElementById('np' + i + '-box') || { value: '' }).value.trim(); if (bx && !ok.test(bx)) { showToast('Check the box address in ' + NET_PROFILES[i].name); return; } list.push({ bridge: b, tv: t, box: bx });
   }
-  list.forEach(function (p, i) { NET_PROFILES[i].bridge = p.bridge; NET_PROFILES[i].tv = p.tv; });
+  list.forEach(function (p, i) { NET_PROFILES[i].bridge = p.bridge; NET_PROFILES[i].tv = p.tv; if (p.box) NET_PROFILES[i].box = p.box; });
   localStorage.setItem('net_profiles', JSON.stringify(list));
   showToast('Networks saved');
   findDecoder().then(function (ip) {
@@ -1058,7 +1058,7 @@ function saveProfiles() {
 window.addEventListener('load', function () {
   try {   // use the networks you saved, if any
     var s = JSON.parse(localStorage.getItem('net_profiles') || 'null');
-    if (s) s.forEach(function (p, i) { if (NET_PROFILES[i]) { NET_PROFILES[i].bridge = p.bridge; NET_PROFILES[i].tv = p.tv; } });
+    if (s) s.forEach(function (p, i) { if (NET_PROFILES[i]) { NET_PROFILES[i].bridge = p.bridge; NET_PROFILES[i].tv = p.tv; if (p.box) NET_PROFILES[i].box = p.box; } });
   } catch (e) {}
   var orig = window.showSettings;
   if (typeof orig === 'function') window.showSettings = function () { orig(); fillSettings(); };
@@ -1634,15 +1634,15 @@ function openBridgeControl() {
     <div class="set-card">
       <div class="set-title">🌐 Networks</div>
       <div class="set-sub">The addresses the app tries when you switch network.</div>
-      <div class="set-label">Home: decoder, TV</div>
+      <div class="set-label">Home: decoder, TV, box</div>
       <div class="set-row">
         <input id="np0-bridge" class="set-in" type="text" inputmode="decimal">
-        <input id="np0-tv" class="set-in" type="text" inputmode="decimal">
+        <input id="np0-tv" class="set-in" type="text" inputmode="decimal"><input id="np0-box" class="set-in" type="text" inputmode="decimal" placeholder="box">
       </div>
-      <div class="set-label">Hotspot: decoder, TV</div>
+      <div class="set-label">Hotspot: decoder, TV, box</div>
       <div class="set-row">
         <input id="np1-bridge" class="set-in" type="text" inputmode="decimal">
-        <input id="np1-tv" class="set-in" type="text" inputmode="decimal">
+        <input id="np1-tv" class="set-in" type="text" inputmode="decimal"><input id="np1-box" class="set-in" type="text" inputmode="decimal" placeholder="box">
       </div>
       <button class="set-btn" onclick="saveProfiles()">Save networks</button>
     </div>
@@ -3048,10 +3048,10 @@ function tvOff() {
 
   // known networks: the decoder (bridge) and TV addresses on each
   const NET_PROFILES = [
-    { name: 'Home',    bridge: '192.168.68.107', tv: '192.168.68.100' },
-    { name: 'Hotspot', bridge: '10.136.134.200',  tv: '10.136.134.201'   }
+    { name: 'Home',    bridge: '192.168.68.107', tv: '192.168.68.100', box: '192.168.68.116' },
+    { name: 'Hotspot', bridge: '10.136.134.200',  tv: '10.136.134.201', box: '10.154.47.68' }
   ];
-    try { var _sp = JSON.parse(localStorage.getItem('net_profiles') || 'null'); if (_sp) _sp.forEach(function (p, i) { if (NET_PROFILES[i]) { NET_PROFILES[i].bridge = p.bridge; NET_PROFILES[i].tv = p.tv; } }); } catch (e) {}
+    try { var _sp = JSON.parse(localStorage.getItem('net_profiles') || 'null'); if (_sp) _sp.forEach(function (p, i) { if (NET_PROFILES[i]) { NET_PROFILES[i].bridge = p.bridge; NET_PROFILES[i].tv = p.tv; if (p.box) NET_PROFILES[i].box = p.box; } }); } catch (e) {}
   // ---- TV is found on its own: try every known TV address, use whichever answers ----
   async function probeTv(ip, ms) {
     try {
@@ -3116,7 +3116,7 @@ function tvOff() {
   function connectDigi() {
     if (digiWs && (digiWs.readyState === WebSocket.OPEN || digiWs.readyState === WebSocket.CONNECTING)) return;
     
-    const savedBridge = window._boxMode ? (localStorage.getItem('box_ip') || '192.168.68.116') : localStorage.getItem('bridge_ip');
+    const savedBridge = window._boxMode ? (window.boxIpNow ? window.boxIpNow() : (localStorage.getItem('box_ip') || '192.168.68.116')) : localStorage.getItem('bridge_ip');
     if (!savedBridge) {
       updateWifiIcon('digi-status-dot', 'disconnected');
       showToast('Set DIGI Bridge IP in Settings');
@@ -4291,7 +4291,7 @@ window._digiRetry = setTimeout(connectDigi, Math.min(1000 * (digiFailCount + 1),
     if (live && live.readyState === 1) { boxUp = true; paintBox(); return; }
     if (probing) return;
     var ip = '192.168.68.116';
-    try { ip = localStorage.getItem('box_ip') || ip; } catch (e) {}
+    try { ip = (window.boxIpNow ? window.boxIpNow() : (localStorage.getItem('box_ip') || ip)); } catch (e) {}
     var s; probing = true;
     var done = function (ok) { if (!probing) return; probing = false; boxUp = ok; try { s.close(); } catch (e) {} paintBox(); };
     try { s = new WebSocket('ws://' + ip + ':8765'); } catch (e) { done(false); return; }
@@ -4313,6 +4313,7 @@ window._digiRetry = setTimeout(connectDigi, Math.min(1000 * (digiFailCount + 1),
 .set-tile{aspect-ratio:1;border-radius:12px;border:1px solid var(--border);background:var(--surface2);color:var(--text);font-size:11px;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding:4px;}
 .set-tile .ti{font-size:22px;}
 </style>
+<script>window.boxIpNow = function () { try { var br = localStorage.getItem('bridge_ip'), tv = localStorage.getItem('tv_ip'); var p = NET_PROFILES.filter(function (x) { return x.bridge === br || x.tv === tv || x.tv === TV_IP; })[0]; if (p && p.box) return p.box; } catch (e) {} return localStorage.getItem('box_ip') || '192.168.68.116'; };</script>
 <script>
 /* SETTINGS TABS */
 (function () {
