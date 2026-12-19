@@ -1652,6 +1652,7 @@ function openBridgeControl() {
       <button class="set-btn" onclick="closeSettings();openTaskManager()">📊 Task manager</button>
       <button class="set-btn" onclick="trustTvCertificate()">🔐 Trust TV certificate</button>
       <button class="set-btn" onclick="copyCrashLog()">🩺 Activity log</button>
+<button class="set-btn" onclick="closeSettings();openBoxWifi()">&#128246; TV box Wi-Fi</button>
       
     </div>
 
@@ -3113,7 +3114,7 @@ function tvOff() {
     }
     updateWifiIcon('digi-status-dot', 'connecting');
     const bridgeUrl = 'ws://' + savedBridge + ':8765';
-    digiWs = (window.Capacitor && Capacitor.Plugins && Capacitor.Plugins.Adb) ? (function () { try { return makeAdbLink(savedBridge); } catch (e) { return new WebSocket(bridgeUrl); } })() : new WebSocket(bridgeUrl);
+    digiWs = new WebSocket(bridgeUrl);
     const connectingWs = digiWs;
     setTimeout(() => { if (connectingWs.readyState === WebSocket.CONNECTING) connectingWs.close(); }, (String(connectingWs.url).indexOf('adb://') === 0 ? 30000 : 3000));
     digiWs.onopen = () => {
@@ -4061,6 +4062,149 @@ window._digiRetry = setTimeout(connectDigi, Math.min(1000 * (digiFailCount + 1),
       return false;
     });
   });
+})();
+</script>
+<script>
+(function () {
+  var NAME = 'box';
+  var busy = false;
+  function plugin() { return window.Capacitor && Capacitor.Plugins && Capacitor.Plugins.Adb; }
+  function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+  function sh(cmd) { return plugin().shell({ command: cmd, name: NAME }).then(function (r) { return r.output || ''; }); }
+  function toast(m) { if (typeof showToast === 'function') showToast(m); }
+  function el(tag, css, text) { var e = document.createElement(tag); if (css) e.style.cssText = css; if (text != null) e.textContent = text; return e; }
+  function btn(label, fn, css) { var b = el('button', css || '', label); b.className = 'set-btn'; b.onclick = fn; return b; }
+  function sigLabel(r) { return r >= -55 ? 'Excellent' : r >= -67 ? 'Good' : r >= -75 ? 'Fair' : 'Weak'; }
+
+  async function readStatus() {
+    var out = await sh('cmd wifi status');
+    var m = out.match(/connected to "([^"]*)"/);
+    var r = out.match(/RSSI: (-?\d+)/);
+    return { ssid: m ? m[1] : null, rssi: r ? parseInt(r[1], 10) : null };
+  }
+  async function readSaved() {
+    var out = await sh('cmd wifi list-networks'), set = {};
+    out.split('\n').forEach(function (l) { var m = l.match(/^\s*(\d+)\s+(.+?)\s*$/); if (m) set[m[2]] = true; });
+    return set;
+  }
+  async function readScan() {
+    try { await sh('cmd wifi start-scan'); } catch (e) {}
+    await sleep(3500);
+    var out = await sh('cmd wifi list-scan-results'), nets = {};
+    out.split('\n').forEach(function (l) {
+      var m = l.match(/^\s*([0-9a-f]{2}(?::[0-9a-f]{2}){5})\s+(\d+)\s+(-\d+)\s+[\d.]+\s+(.*)$/i);
+      if (!m) return;
+      var rest = m[4], i = rest.indexOf('[');
+      var ssid = (i >= 0 ? rest.slice(0, i) : rest).trim();
+      if (!ssid) return;
+      var rssi = parseInt(m[3], 10), band = parseInt(m[2], 10) >= 5000 ? '5 GHz' : '2.4 GHz';
+      var n = nets[ssid] || (nets[ssid] = { ssid: ssid, rssi: -999, bands: {} });
+      if (rssi > n.rssi) n.rssi = rssi;
+      n.bands[band] = true;
+    });
+    return Object.keys(nets).map(function (k) { return nets[k]; }).sort(function (a, b) { return b.rssi - a.rssi; });
+  }
+
+  async function uiDump() {
+    var x = await sh('uiautomator dump /sdcard/w.xml >/dev/null 2>&1; cat /sdcard/w.xml');
+    var i = x.indexOf('<?xml'); if (i > 0) x = x.slice(i);
+    return new DOMParser().parseFromString(x, 'text/xml');
+  }
+  function findNode(doc, text) {
+    var ns = doc.getElementsByTagName('node');
+    for (var i = 0; i < ns.length; i++) if (ns[i].getAttribute('text') === text) return ns[i];
+    return null;
+  }
+  function tapNode(n, dy) {
+    var m = (n.getAttribute('bounds') || '').match(/\[(\d+),(\d+)\]\[(\d+),(\d+)\]/);
+    if (!m) throw new Error('no position');
+    var x = Math.round((+m[1] + +m[3]) / 2), y = Math.round((+m[2] + +m[4]) / 2) + (dy || 0);
+    return sh('input tap ' + x + ' ' + y);
+  }
+  async function switchTo(ssid, setMsg) {
+    setMsg('Opening Wi-Fi settings on the box...');
+    await sh('am start -a android.settings.WIFI_SETTINGS');
+    await sleep(3500);
+    var doc = await uiDump(), n = findNode(doc, ssid);
+    if (!n) {
+      var more = findNode(doc, 'See all');
+      if (more) { await tapNode(more, 0); await sleep(1800); doc = await uiDump(); n = findNode(doc, ssid); }
+    }
+    if (!n) throw new Error(ssid + ' is not on the box screen');
+    setMsg('Selecting ' + ssid + '...');
+    await tapNode(n, 15);
+    await sleep(2000);
+    doc = await uiDump();
+    var c = findNode(doc, 'Connect');
+    if (!c) throw new Error('No Connect button (already connected?)');
+    await tapNode(c, 0);
+    setMsg('Switching to ' + ssid + '...');
+    await sleep(2500);
+    try { await sh('input keyevent 4'); } catch (e) {}
+  }
+
+  window.openBoxWifi = function () {
+    if (document.getElementById('boxwifi-ov')) return;
+    if (!plugin()) { toast('TV box Wi-Fi needs the Android app'); return; }
+    var ov = el('div', 'position:fixed;inset:0;z-index:99999;background:rgba(0,0,0,.72);display:flex;align-items:center;justify-content:center;padding:12px;');
+    ov.id = 'boxwifi-ov';
+    var card = el('div', 'background:#1a1a1e;border:1px solid #3a3d4a;border-radius:14px;padding:16px;width:min(94vw,380px);max-height:88vh;overflow:auto;display:flex;flex-direction:column;gap:10px;color:#f0f0f0;');
+    card.appendChild(el('div', 'font-weight:700;font-size:15px;', '\uD83D\uDCF6 TV box Wi-Fi'));
+    var row = el('div', 'display:flex;gap:6px;');
+    var ipIn = el('input', 'flex:1;min-width:0;background:#2a2a2a;border:1px solid #444;border-radius:8px;padding:10px;color:#f0f0f0;font-size:15px;outline:none;');
+    ipIn.type = 'text'; ipIn.setAttribute('inputmode', 'decimal'); ipIn.setAttribute('autocomplete', 'off'); ipIn.placeholder = 'Box IP address';
+    try { ipIn.value = localStorage.getItem('box_ip') || '192.168.68.116'; } catch (e) { ipIn.value = '192.168.68.116'; }
+    row.appendChild(ipIn);
+    row.appendChild(btn('Connect', function () { refresh(); }));
+    card.appendChild(row);
+    var msg = el('div', 'font-size:12px;color:#aaa;min-height:16px;', 'Enter the box address and press Connect.');
+    card.appendChild(msg);
+    var list = el('div', 'display:flex;flex-direction:column;gap:6px;');
+    card.appendChild(list);
+    var bottom = el('div', 'display:flex;gap:8px;');
+    bottom.appendChild(btn('Refresh', function () { refresh(); }, 'flex:1'));
+    bottom.appendChild(btn('Close', function () { ov.remove(); }, 'flex:1'));
+    card.appendChild(bottom);
+    ov.appendChild(card); document.body.appendChild(ov);
+
+    function setMsg(t) { msg.textContent = t; }
+    function render(st, saved, nets) {
+      list.textContent = '';
+      if (!nets.length) { list.appendChild(el('div', 'font-size:12px;color:#e57373;', 'The box sees no networks. Its Wi-Fi chip may be stuck; a reboot fixes that.')); return; }
+      nets.forEach(function (n) {
+        var isCur = n.ssid === st.ssid, isSaved = !!saved[n.ssid];
+        var r = el('div', 'display:flex;align-items:center;gap:8px;background:#222;border:1px solid ' + (isCur ? '#4fc3f7' : '#333') + ';border-radius:10px;padding:8px 10px;');
+        var info = el('div', 'flex:1;min-width:0;');
+        info.appendChild(el('div', 'font-weight:700;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;', n.ssid));
+        info.appendChild(el('div', 'font-size:11px;color:#aaa;', n.rssi + ' dBm, ' + sigLabel(n.rssi) + ' \u00B7 ' + Object.keys(n.bands).join(' / ') + ' \u00B7 ' + (isCur ? 'Connected' : isSaved ? 'Saved' : 'Not saved')));
+        r.appendChild(info);
+        if (!isCur && isSaved) r.appendChild(btn('Switch', function () { doSwitch(n.ssid); }, 'padding:8px 12px;font-size:12px;'));
+        list.appendChild(r);
+      });
+    }
+    async function refresh() {
+      if (busy) return; busy = true;
+      try {
+        var ip = ipIn.value.trim();
+        try { localStorage.setItem('box_ip', ip); } catch (e) {}
+        setMsg('Connecting to ' + ip + '... (the first time, allow this phone on the box screen)');
+        await plugin().connect({ host: ip, name: NAME });
+        setMsg('Reading networks...');
+        var st = await readStatus(), saved = await readSaved(), nets = await readScan();
+        render(st, saved, nets);
+        setMsg('On: ' + (st.ssid || 'no network') + (st.rssi != null ? ' (' + st.rssi + ' dBm, ' + sigLabel(st.rssi) + ')' : ''));
+      } catch (e) { setMsg('Could not reach the box: ' + (e && e.message || e)); }
+      busy = false;
+    }
+    async function doSwitch(ssid) {
+      if (busy) return; busy = true;
+      try {
+        await switchTo(ssid, setMsg);
+        setMsg('Switch sent. The box needs about 10 s to join ' + ssid + '. If this phone is on another network, join the same one, then press Connect with the new box address.');
+      } catch (e) { setMsg('Switch failed: ' + (e && e.message || e)); }
+      busy = false;
+    }
+  };
 })();
 </script>
 </body>
