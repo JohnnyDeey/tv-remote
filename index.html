@@ -1,4 +1,4 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="UTF-8">
@@ -3154,7 +3154,7 @@ function tvOff() {
           if (!online) {
             showToast('📶 Please connect to WiFi to use the remote');
           } else {
-            showToast('🔍 Searching for decoder...');
+            if (!window._boxMode) showToast('Searching for decoder...');
             findDecoder().then(ip => {
               if (ip) {
                 localStorage.setItem('bridge_ip', ip);
@@ -3179,7 +3179,7 @@ function tvOff() {
             showToast('📶 Please connect to WiFi to use the remote');
           } else {
             // WiFi is on but bridge not found — scan for decoder
-            showToast('🔍 Searching for decoder...');
+            if (!window._boxMode) showToast('Searching for decoder...');
             findDecoder().then(ip => {
               if (ip) {
                 localStorage.setItem('bridge_ip', ip);
@@ -4236,7 +4236,7 @@ window._digiRetry = setTimeout(connectDigi, Math.min(1000 * (digiFailCount + 1),
   if (typeof origFind === 'function') {
     window.findDecoder = function () {
       if (window._boxMode) {
-        if (typeof showToast === 'function') showToast('TV box not reachable. Check its address in Settings > TV box Wi-Fi.');
+        
         return new Promise(function () {});
       }
       return origFind.apply(this, arguments);
