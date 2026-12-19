@@ -206,7 +206,7 @@ async def handler(websocket):
                     launched_apps.remove(pkg)
 
             elif action == "get_app_labels":
-                pk = data.get("packages") or []
+                pk = data.get("packages") or [l.replace("package:", "").strip() for l in subprocess.run(ADB + ["cmd", "package", "list", "packages", "-3"], capture_output=True, text=True).stdout.splitlines() if l.startswith("package:")]
                 labels = load_labels()
                 missing = [p for p in pk if p not in labels]
                 if missing and not _LB["busy"]:
