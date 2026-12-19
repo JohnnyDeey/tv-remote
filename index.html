@@ -4292,7 +4292,7 @@ window._digiRetry = setTimeout(connectDigi, Math.min(1000 * (digiFailCount + 1),
     }
     rearm(); dot();
   };
-  var boxUp = false, probing = false;
+  var boxUp = false, probing = false, fails = 0;
   function paintBox() { var el = document.getElementById('dot-box'); if (el) el.style.background = boxUp ? '#66bb6a' : '#ef5350'; var br = document.getElementById('dot-boxbr'); if (br) br.style.background = boxUp ? '#2962ff' : '#ef5350'; }
   function probeBox() {
     var live = window._boxMode ? digiWs : boxWs;
@@ -4301,12 +4301,12 @@ window._digiRetry = setTimeout(connectDigi, Math.min(1000 * (digiFailCount + 1),
     var ip = '192.168.11.122';
     try { ip = (window.boxIpNow ? window.boxIpNow() : (localStorage.getItem('box_ip') || ip)); } catch (e) {}
     var s; probing = true;
-    var done = function (ok) { if (!probing) return; probing = false; boxUp = ok; try { s.close(); } catch (e) {} paintBox(); };
+    var done = function (ok) { if (!probing) return; probing = false; if (ok) { fails = 0; boxUp = true; } else { fails++; if (fails >= 3) boxUp = false; } try { s.close(); } catch (e) {} paintBox(); };
     try { s = new WebSocket('ws://' + ip + ':8765'); } catch (e) { done(false); return; }
     s.onopen = function () { done(true); };
     s.onerror = function () { done(false); };
     s.onclose = function () { done(false); };
-    setTimeout(function () { done(false); }, 2500);
+    setTimeout(function () { done(false); }, 5000);
   }
   setInterval(probeBox, 4000); probeBox();
   addSwitcher();
