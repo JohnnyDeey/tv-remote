@@ -1079,8 +1079,20 @@ window.addEventListener('load', function () {
   var filters = { Foreground: 1, Open: 1, Background: 1, System: 0 };
   try { filters = JSON.parse(localStorage.getItem('tm_filters') || 'null') || filters; } catch (e) {}
 
-  function plugin() { return window.Capacitor && Capacitor.Plugins && Capacitor.Plugins.Adb; }
-  function sh(c) { return plugin().shell({ command: c }).then(function (r) { return r.output || ''; }); }
+  function link() { return (typeof digiWs !== 'undefined' && digiWs && digiWs.readyState === 1) ? digiWs : null; }
+  function native() { return window.Capacitor && Capacitor.Plugins && Capacitor.Plugins.Adb; }
+  function plugin() { return link() || native(); }
+  function sh(c) {
+    var l = link();
+    if (l) return new Promise(function (res, rej) {
+      var id = 'tm' + Date.now() + Math.random().toString(36).slice(2);
+      var h = function (e) { try { var d = JSON.parse(e.data); if (d.id !== id) return; clearTimeout(tm); l.removeEventListener('message', h); if (d.status === 'ok') res(d.output || ''); else rej(new Error(d.msg || 'error')); } catch (x) {} };
+      var tm = setTimeout(function () { l.removeEventListener('message', h); rej(new Error('timeout')); }, 20000);
+      l.addEventListener('message', h);
+      l.send(JSON.stringify({ action: 'shell', command: c, id: id }));
+    });
+    return native().shell({ command: c }).then(function (r) { return r.output || ''; });
+  }
   function esc(s) { return String(s).replace(/[&<>"']/g, function (c) { return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]; }); }
   function isProtected(pkg) { return PROTECTED.some(function (p) { return pkg.indexOf(p) === 0; }); }
   function $(id) { return document.getElementById(id); }
@@ -1111,7 +1123,7 @@ window.addEventListener('load', function () {
     var rows = Object.keys(apps).map(function (k) {
       var a = apps[k], sys = isProtected(a.pkg);
       var status = sys ? 'System' : (a.pkg === fg ? 'Foreground' : (a.visible ? 'Open' : 'Background'));
-      var name = (meta[a.pkg] && meta[a.pkg].name) || a.pkg.split('.').pop().replace(/_/g, ' ');
+      var name = (meta[a.pkg] && meta[a.pkg].name) || (window._appLabels || {})[a.pkg] || a.pkg.split('.').pop().replace(/_/g, ' ');
       return { pkg: a.pkg, name: name, mb: Math.round(a.mb * 10) / 10, procs: a.procs, status: status, system: sys };
     }).sort(function (x, y) { return y.mb - x.mb; });
     var tot = info.match(/MemTotal:\s+(\d+)/), av = info.match(/MemAvailable:\s+(\d+)/);
@@ -1150,7 +1162,7 @@ window.addEventListener('load', function () {
   function close() { clearInterval(state.timer); var o = $('tm-overlay'); if (o) o.remove(); }
 
   window.openTaskManager = function () {
-    if (!plugin()) { showToast('The task manager works in the Android app only'); return; }
+    if (!plugin()) { showToast('Connect the decoder or the box first'); return; }
     if ($('tm-overlay')) return;
     var o = document.createElement('div');
     o.id = 'tm-overlay';

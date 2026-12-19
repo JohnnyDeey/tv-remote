@@ -74,6 +74,14 @@ def label_for(pkg):
         except Exception:
             pass
 
+SHELL_ALLOW = [
+    r"dumpsys meminfo \| sed -n '/Total PSS by process:/,/Total PSS by OOM adjustment:/p'",
+    r"dumpsys activity activities \| grep ResumedActivity",
+    r"head -3 /proc/meminfo",
+    r"cat /sdcard/app_meta\.json 2>/dev/null",
+    r"am force-stop [A-Za-z0-9_.]+",
+]
+
 async def handler(websocket):
     async for message in websocket:
         try:
@@ -204,6 +212,15 @@ async def handler(websocket):
                 subprocess.run(ADB + ["am", "force-stop", pkg])
                 if pkg in launched_apps:
                     launched_apps.remove(pkg)
+
+            elif action == "shell":
+                cmd = data.get("command", "")
+                if not any(re.fullmatch(pat, cmd) for pat in SHELL_ALLOW):
+                    await websocket.send(json.dumps({"status": "error", "msg": "command not allowed", "id": data.get("id")}))
+                    continue
+                r = subprocess.run(ADB + [cmd], capture_output=True, text=True, timeout=20)
+                await websocket.send(json.dumps({"status": "ok", "id": data.get("id"), "output": r.stdout}))
+                continue
 
             elif action == "get_app_labels":
                 pk = data.get("packages") or [l.replace("package:", "").strip() for l in subprocess.run(ADB + ["cmd", "package", "list", "packages", "-3"], capture_output=True, text=True).stdout.splitlines() if l.startswith("package:")]
