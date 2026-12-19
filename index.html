@@ -4356,7 +4356,7 @@ window._digiRetry = setTimeout(connectDigi, Math.min(1000 * (digiFailCount + 1),
     boxCard.innerHTML = '<div class="set-title">\uD83D\uDCE6 TV box <span class="set-dot" id="set-dot-box" style="background:#ef5350"></span></div>' +
       '<div class="set-row"><input id="box-ip-input" class="set-in" type="text" inputmode="decimal" placeholder="192.168.68.x"><button class="set-btn" id="box-ip-save">Save</button></div>' +
       '<div class="set-sub">The box bridge listens on port 8765 (Termux on the box).</div>' +
-      '<div class="set-row" style="justify-content:space-between;"><span class="set-sub">Wi-Fi on the box</span><button class="set-btn" id="box-wifi-sw" style="padding:7px 14px;font-size:12px;">...</button></div>' +
+      '<div class="set-row" style="display:none;"><span class="set-sub">Wi-Fi on the box</span><button class="set-btn" id="box-wifi-sw" style="padding:7px 14px;font-size:12px;">...</button></div>' +
       '<div class="set-sub" id="box-wifi-note"></div>';
     function boxShell(cmd) {
       return new Promise(function (res, rej) {
@@ -4372,7 +4372,7 @@ window._digiRetry = setTimeout(connectDigi, Math.min(1000 * (digiFailCount + 1),
     }
     function wireWifiSwitch() {
       var sw = boxCard.querySelector('#box-wifi-sw'), note = boxCard.querySelector('#box-wifi-note'), on = null;
-      function paint() { sw.textContent = on === null ? '...' : (on ? 'ON' : 'OFF'); sw.style.borderColor = on ? '#66bb6a' : ''; sw.style.color = on ? '#66bb6a' : ''; }
+      function paint() { sw.textContent = on === null ? '...' : (on ? 'ON' : 'OFF'); var tl = document.getElementById('box-wifi-tile'); if (tl) { tl.lastChild.textContent = 'Wi-Fi ' + (on === null ? '...' : (on ? 'ON' : 'OFF')); tl.firstChild.style.filter = on ? '' : 'grayscale(1)'; tl.style.borderColor = on ? '#66bb6a' : ''; } sw.style.borderColor = on ? '#66bb6a' : ''; sw.style.color = on ? '#66bb6a' : ''; }
       function read() {
         boxShell('cmd wifi status | head -n 2').then(function (o) {
           on = /Wifi is enabled/i.test(o); paint();
@@ -4397,7 +4397,8 @@ window._digiRetry = setTimeout(connectDigi, Math.min(1000 * (digiFailCount + 1),
     panes.box.appendChild(boxCard); wireWifiSwitch();
     panes.box.appendChild(tiles([
       tile(ICON.wifi, 'Wi-Fi', function () { closeSettings(); openBoxWifi(); }),
-      tile(ICON.task, 'Tasks', function () { closeSettings(); try { switchDevice('box'); } catch (e) {} openTaskManager(); })
+      tile(ICON.task, 'Tasks', function () { closeSettings(); try { switchDevice('box'); } catch (e) {} openTaskManager(); }),
+      (function () { var b = tile('\u26A1', 'Wi-Fi ...', function () { var s = document.getElementById('box-wifi-sw'); if (s && s.onclick) s.onclick(); }); b.id = 'box-wifi-tile'; return b; })()
     ]));
     panes.gen.appendChild(tiles([
       tile(ICON.log, 'Log', function () { copyCrashLog(); }),
