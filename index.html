@@ -1,4 +1,4 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="UTF-8">
@@ -484,7 +484,7 @@
   .vc-group { overflow: hidden !important; }
 
   /* Samsung/DIGI switch: keep its own selected colours, add only the pillow shape */
-  #btn-samsung, #btn-digi {
+  #btn-samsung, #btn-digi, #btn-box {
     position: relative;
     border-radius: 22px !important;
     box-shadow:
@@ -495,7 +495,7 @@
   }
 
   /* soft glossy highlight on the top half makes each one look puffy */
-  .btn::after, .dpad-btn::after, .num-btn::after, .tp-btn::after, .stream-btn::after, .vc-group::after, #btn-samsung::after, #btn-digi::after {
+  .btn::after, .dpad-btn::after, .num-btn::after, .tp-btn::after, .stream-btn::after, .vc-group::after, #btn-samsung::after, #btn-digi::after, #btn-box::after {
     content: '';
     position: absolute;
     inset: 2px 3px 50% 3px;
@@ -692,7 +692,7 @@ svg[viewBox="90 90 320 320"] { filter: drop-shadow(0 7px 0 #05060f) drop-shadow(
 </style>
 <style>
 /* Samsung TV / DIGI Decoder switch */
-#btn-samsung, #btn-digi {
+#btn-samsung, #btn-digi, #btn-box {
   position: relative; overflow: hidden; padding: 12px !important;
   border: 1px solid rgba(255,255,255,.14) !important; border-radius: 22px !important;
   background: radial-gradient(circle at 50% 16%, #4d5278 0%, #262a47 48%, #12152a 100%) !important;
@@ -700,18 +700,18 @@ svg[viewBox="90 90 320 320"] { filter: drop-shadow(0 7px 0 #05060f) drop-shadow(
   box-shadow: 0 0 0 2px rgba(8,10,24,.9), 0 7px 11px rgba(0,0,0,.55), inset 0 1px 2px rgba(255,255,255,.25), inset 0 -3px 5px rgba(0,0,0,.35) !important;
   transition: transform .08s, box-shadow .08s;
 }
-#btn-samsung::before, #btn-digi::before {
+#btn-samsung::before, #btn-digi::before, #btn-box::before {
   content: ""; position: absolute; left: 10%; right: 10%; top: 6%; height: 34%;
   border-radius: 50% 50% 60% 60% / 80% 80% 40% 40%;
   background: linear-gradient(180deg, rgba(255,255,255,.2), rgba(255,255,255,0)); pointer-events: none;
 }
-#btn-samsung[style*="2px solid"], #btn-digi[style*="2px solid"] {
+#btn-samsung[style*="2px solid"], #btn-digi[style*="2px solid"], #btn-box[style*="2px solid"] {
   color: #f6c35a !important; border-color: #f2b84b !important;
   box-shadow: 0 0 0 2px rgba(8,10,24,.9), 0 0 12px rgba(246,195,90,.45), 0 7px 11px rgba(0,0,0,.55), inset 0 1px 2px rgba(255,255,255,.3), inset 0 -3px 5px rgba(0,0,0,.35) !important;
 }
 
 /* press effect (class set by the script below) */
-.btn.pressed, .vc-btn.pressed, .vc-mid.pressed, #btn-samsung.pressed, #btn-digi.pressed {
+.btn.pressed, .vc-btn.pressed, .vc-mid.pressed, #btn-samsung.pressed, #btn-digi.pressed, #btn-box.pressed {
   transform: scale(.94) !important;
   background: radial-gradient(circle at 50% 16%, #3a3e5e 0%, #1c1f38 50%, #0d0f1f 100%) !important;
   box-shadow: 0 0 0 2px rgba(8,10,24,.9), 0 3px 6px rgba(0,0,0,.5), inset 0 2px 4px rgba(0,0,0,.5) !important;
@@ -903,7 +903,7 @@ svg[viewBox="90 90 320 320"] { filter: drop-shadow(0 7px 0 #05060f) drop-shadow(
   };
 })();
 
-function makeAdbLink(ip) {
+function makeAdbLink(ip, name) {
   var A = Capacitor.Plugins.Adb;
   var listeners = {};
   var link = {
@@ -912,7 +912,7 @@ function makeAdbLink(ip) {
     addEventListener: function (t, f) { (listeners[t] = listeners[t] || []).push(f); },
     removeEventListener: function (t, f) { listeners[t] = (listeners[t] || []).filter(function (x) { return x !== f; }); },
     send: function (raw) { if (link.readyState === 1) handle(JSON.parse(raw)); },
-    close: function () { if (link.readyState === 3) return; link.readyState = 3; try { A.disconnect(); } catch (e) {} fire('close', {}); }
+    close: function () { if (link.readyState === 3) return; link.readyState = 3; try { A.disconnect({ name: name }); } catch (e) {} fire('close', {}); }
   };
   function fire(type, ev) {
     var h = link['on' + type]; if (h) h(ev);
@@ -920,7 +920,7 @@ function makeAdbLink(ip) {
   }
   function reply(obj) { fire('message', { data: JSON.stringify(obj) }); }
   function drop() { if (link.readyState === 3) return; link.readyState = 3; fire('close', {}); }
-  function sh(command) { return A.shell({ command: command }).then(function (r) { return r.output || ''; }); }
+  function sh(command) { return A.shell({ command: command, name: name }).then(function (r) { return r.output || ''; }); }
   function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
 
   var special = { '#': '\\#', '&': '\\&', '*': '\\*', '(': '\\(', ')': '\\)', '?': '\\?', '<': '\\<', '>': '\\>', '|': '\\|', '"': '\\"', "'": "\\'", '!': '\\!', ';': '\\;', '`': '\\`', '$': '\\$', '\\': '\\\\' };
@@ -983,7 +983,7 @@ function makeAdbLink(ip) {
     } catch (e) { reply({ status: 'error', msg: String(e && e.message || e) }); }
   }
 
-  A.connect({ host: ip }).then(function () {
+  A.connect({ host: ip, name: name }).then(function () {
     if (link.readyState !== 0) return;
     link.readyState = 1; fire('open', {});
     var t = setInterval(function () {            // notice a dropped connection
@@ -1677,6 +1677,14 @@ function openBridgeControl() {
       <div id="dot-bridge" style="width:8px;height:8px;border-radius:50%;background:#ef5350;transition:background 0.5s;"></div>
       <span style="font-size:10px;color:#888;">Bridge</span>
     </div>
+    <div style="display:flex;align-items:center;gap:3px;">
+      <div id="dot-box" style="width:8px;height:8px;border-radius:50%;background:#ef5350;transition:background 0.5s;"></div>
+      <span style="font-size:10px;color:#888;">Box</span>
+    </div>
+    <div style="display:flex;align-items:center;gap:3px;">
+      <div id="dot-boxbr" style="width:8px;height:8px;border-radius:50%;background:#ef5350;transition:background 0.5s;"></div>
+      <span style="font-size:10px;color:#888;">BoxBr</span>
+    </div>
   </div>
   <div style="display:flex;align-items:center;gap:10px;">
     <div class="status-dot" id="tv-status-dot" style="display:flex;"></div>
@@ -2291,7 +2299,8 @@ function openBridgeControl() {
   }
 
   function pingDigiDot() {
-    if (digiWs && digiWs.readyState === WebSocket.OPEN) {
+    var _dl = window._boxMode ? window._parkedDecoder : digiWs;
+    if (_dl && _dl.readyState === WebSocket.OPEN) {
       updateDot('dot-digi', '#66bb6a'); // green
       updateDot('dot-bridge', '#4fc3f7'); // blue
     } else {
@@ -3106,7 +3115,8 @@ function tvOff() {
 
   function connectDigi() {
     if (digiWs && (digiWs.readyState === WebSocket.OPEN || digiWs.readyState === WebSocket.CONNECTING)) return;
-    const savedBridge = localStorage.getItem('bridge_ip');
+    
+    const savedBridge = window._boxMode ? (localStorage.getItem('box_ip') || '192.168.68.116') : localStorage.getItem('bridge_ip');
     if (!savedBridge) {
       updateWifiIcon('digi-status-dot', 'disconnected');
       showToast('Set DIGI Bridge IP in Settings');
@@ -3125,9 +3135,9 @@ function tvOff() {
       }, 1000);
       clearInterval(window._runningAppsTimer);
       window._runningAppsTimer = setInterval(refreshRunningApps, 5000);
-      if (connectingWs.readyState === WebSocket.OPEN) connectingWs.send(JSON.stringify({ action: 'find_tv' }));
+      if (!window._boxMode && connectingWs.readyState === WebSocket.OPEN) connectingWs.send(JSON.stringify({ action: 'find_tv' }));
     };
-    digiWs.onerror = () => {
+    digiWs.onerror = () => { if (digiWs !== connectingWs) return;
       setDigiStatus(false, 'Bridge offline');
       digiFailCount++;
       if (digiFailCount >= 2) {
@@ -3150,7 +3160,7 @@ function tvOff() {
         });
       }
     };
-    digiWs.onclose = () => {
+    digiWs.onclose = () => { if (digiWs !== connectingWs) return;
       clearInterval(window._runningAppsTimer);
       setDigiStatus(false, 'Disconnected');
       digiFailCount++;
@@ -4007,7 +4017,7 @@ window._digiRetry = setTimeout(connectDigi, Math.min(1000 * (digiFailCount + 1),
   });
   var downEls = [];
   document.addEventListener('pointerdown', function (e) {
-    var b = e.target.closest('.btn, .vc-btn, .vc-mid, #btn-samsung, #btn-digi');
+    var b = e.target.closest('.btn, .vc-btn, .vc-mid, #btn-samsung, #btn-digi, #btn-box');
     if (b) { b.classList.add('pressed'); downEls.push(b); return; }
     var p = null;
     if (p) {
@@ -4205,6 +4215,93 @@ window._digiRetry = setTimeout(connectDigi, Math.min(1000 * (digiFailCount + 1),
       busy = false;
     }
   };
+})();
+</script>
+<script>
+/* BOX LINK */
+(function () {
+  var ACTIVE = 'padding:10px;border-radius:10px;border:2px solid var(--accent);background:var(--accent-dim);color:var(--accent);font-weight:700;font-size:13px;cursor:pointer;box-shadow:0 4px 0 #0a0a0a,inset 0 1px 0 rgba(255,255,255,0.08);';
+  var INACTIVE = 'padding:10px;border-radius:10px;border:1px solid var(--border);background:radial-gradient(circle at 35% 35%,#3a3a3a,#1a1a1a);color:var(--text-dim);font-weight:700;font-size:13px;cursor:pointer;box-shadow:0 4px 0 #0a0a0a,inset 0 1px 0 rgba(255,255,255,0.08);';
+  var decoderWs = null, boxWs = null;
+  var origFind = window.findDecoder;
+  if (typeof origFind === 'function') {
+    window.findDecoder = function () {
+      if (window._boxMode) {
+        if (typeof showToast === 'function') showToast('TV box not reachable. Check its address in Settings > TV box Wi-Fi.');
+        return new Promise(function () {});
+      }
+      return origFind.apply(this, arguments);
+    };
+  }
+  function addSwitcher() {
+    var d = document.getElementById('btn-digi');
+    if (!d || document.getElementById('btn-box')) return;
+    var b = d.cloneNode(false);
+    b.id = 'btn-box';
+    b.removeAttribute('onclick');
+    b.setAttribute('onclick', "switchDevice('box')");
+    b.textContent = '\uD83D\uDCE6 TV Box';
+    b.style.cssText = INACTIVE;
+    d.parentNode.appendChild(b);
+    d.parentNode.style.gridTemplateColumns = '1fr 1fr 1fr';
+  }
+  function rearm() {
+    try { clearInterval(window._runningAppsTimer); } catch (e) {}
+    try {
+      if (digiWs && digiWs.readyState === 1) {
+        window._runningAppsTimer = setInterval(refreshRunningApps, 5000);
+        refreshRunningApps();
+      }
+    } catch (e) {}
+  }
+  function dot() {
+    try { if (digiWs && digiWs.readyState === 1) setDigiStatus(true, 'Connected'); } catch (e) {}
+  }
+  var orig = window.switchDevice;
+  window.switchDevice = function (device) {
+    var toBox = device === 'box';
+    var wasBox = !!window._boxMode;
+    var bb = document.getElementById('btn-box');
+    if (toBox !== wasBox) {
+      try {
+        if (wasBox) boxWs = digiWs; else decoderWs = digiWs;
+        window._boxMode = toBox;
+        digiWs = toBox ? boxWs : decoderWs; window._parkedDecoder = toBox ? decoderWs : null;
+        if (digiWs && digiWs.readyState > 1) digiWs = null;
+        clearInterval(window._runningAppsTimer);
+      } catch (e) { window._boxMode = toBox; }
+    }
+    if (toBox) {
+      try { orig('digi'); } catch (e) {}
+      try { localStorage.setItem('last_device', 'box'); } catch (e) {}
+      var t = document.getElementById('app-title'); if (t) t.textContent = '\uD83D\uDCE6 BOX';
+      var d = document.getElementById('btn-digi'); if (d) d.style.cssText = INACTIVE;
+      if (bb) bb.style.cssText = ACTIVE;
+    } else {
+      if (bb) bb.style.cssText = INACTIVE;
+      try { orig(device); } catch (e) {}
+    }
+    rearm(); dot();
+  };
+  var boxUp = false, probing = false;
+  function paintBox() { var el = document.getElementById('dot-box'); if (el) el.style.background = boxUp ? '#66bb6a' : '#ef5350'; var br = document.getElementById('dot-boxbr'); if (br) br.style.background = boxUp ? '#2962ff' : '#ef5350'; }
+  function probeBox() {
+    var live = window._boxMode ? digiWs : boxWs;
+    if (live && live.readyState === 1) { boxUp = true; paintBox(); return; }
+    if (probing) return;
+    var ip = '192.168.68.116';
+    try { ip = localStorage.getItem('box_ip') || ip; } catch (e) {}
+    var s; probing = true;
+    var done = function (ok) { if (!probing) return; probing = false; boxUp = ok; try { s.close(); } catch (e) {} paintBox(); };
+    try { s = new WebSocket('ws://' + ip + ':8765'); } catch (e) { done(false); return; }
+    s.onopen = function () { done(true); };
+    s.onerror = function () { done(false); };
+    s.onclose = function () { done(false); };
+    setTimeout(function () { done(false); }, 2500);
+  }
+  setInterval(probeBox, 4000); probeBox();
+  addSwitcher();
+  try { if (localStorage.getItem('last_device') === 'box') window.switchDevice('box'); } catch (e) {}
 })();
 </script>
 </body>

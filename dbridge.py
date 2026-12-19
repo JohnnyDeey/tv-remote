@@ -40,6 +40,40 @@ def reconnect_adb():
     except:
         pass
 
+import os, threading
+HOME_DIR = "/data/data/com.termux/files/home"
+LABELS_FILE = HOME_DIR + "/app_labels.json"
+AAPT = "/data/data/com.termux/files/usr/bin/aapt"
+ADBBIN = "/data/data/com.termux/files/usr/bin/adb"
+_LB = {"busy": False}
+
+def load_labels():
+    try:
+        with open(LABELS_FILE) as f:
+            return json.load(f)
+    except Exception:
+        return {}
+
+def label_for(pkg):
+    tmp = HOME_DIR + "/_l.apk"
+    try:
+        out = subprocess.run(ADB + ["pm", "path", pkg], capture_output=True, text=True, timeout=8).stdout
+        paths = [l[8:].strip() for l in out.splitlines() if l.startswith("package:")]
+        if not paths:
+            return None
+        base = next((p for p in paths if p.endswith("base.apk")), paths[0])
+        subprocess.run([ADBBIN, "-s", "localhost:5555", "pull", base, tmp], capture_output=True, timeout=60)
+        o = subprocess.run([AAPT, "dump", "badging", tmp], capture_output=True, text=True, timeout=20).stdout
+        m = re.search(r"application-label:'([^']*)'", o) or re.search(r"launchable-activity:[^\n]*label='([^']*)'", o)
+        return m.group(1) if m and m.group(1) else None
+    except Exception:
+        return None
+    finally:
+        try:
+            os.remove(tmp)
+        except Exception:
+            pass
+
 async def handler(websocket):
     async for message in websocket:
         try:
@@ -170,6 +204,25 @@ async def handler(websocket):
                 subprocess.run(ADB + ["am", "force-stop", pkg])
                 if pkg in launched_apps:
                     launched_apps.remove(pkg)
+
+            elif action == "get_app_labels":
+                pk = data.get("packages") or []
+                labels = load_labels()
+                missing = [p for p in pk if p not in labels]
+                if missing and not _LB["busy"]:
+                    _LB["busy"] = True
+                    def work(lst):
+                        try:
+                            cur = load_labels()
+                            for p in lst:
+                                cur[p] = label_for(p) or p
+                                with open(LABELS_FILE, "w") as f:
+                                    json.dump(cur, f)
+                        finally:
+                            _LB["busy"] = False
+                    threading.Thread(target=work, args=(missing,), daemon=True).start()
+                await websocket.send(json.dumps({"status": "ok", "labels": labels, "pending": len(missing)}))
+                continue
 
             elif action == "longpress":
                 keycode = data.get("keycode", 0)
