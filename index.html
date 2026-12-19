@@ -3056,7 +3056,7 @@ function tvOff() {
 
   // known networks: the decoder (bridge) and TV addresses on each
   const NET_PROFILES = [
-    { name: 'Home',    bridge: '192.168.68.107', tv: '192.168.68.100', box: '192.168.68.116' },
+    { name: 'Home',    bridge: '192.168.68.107', tv: '192.168.68.100', box: '192.168.11.122' },
     { name: 'Hotspot', bridge: '10.136.134.200',  tv: '10.136.134.201', box: '10.154.47.68' }
   ];
     try { var _sp = JSON.parse(localStorage.getItem('net_profiles') || 'null'); if (_sp) _sp.forEach(function (p, i) { if (NET_PROFILES[i]) { NET_PROFILES[i].bridge = p.bridge; NET_PROFILES[i].tv = p.tv; if (p.box) NET_PROFILES[i].box = p.box; } }); } catch (e) {}
@@ -3124,7 +3124,7 @@ function tvOff() {
   function connectDigi() {
     if (digiWs && (digiWs.readyState === WebSocket.OPEN || digiWs.readyState === WebSocket.CONNECTING)) return;
     
-    const savedBridge = window._boxMode ? (window.boxIpNow ? window.boxIpNow() : (localStorage.getItem('box_ip') || '192.168.68.116')) : localStorage.getItem('bridge_ip');
+    const savedBridge = window._boxMode ? (window.boxIpNow ? window.boxIpNow() : (localStorage.getItem('box_ip') || '192.168.11.122')) : localStorage.getItem('bridge_ip');
     if (!savedBridge) {
       updateWifiIcon('digi-status-dot', 'disconnected');
       showToast('Set DIGI Bridge IP in Settings');
@@ -4172,7 +4172,7 @@ window._digiRetry = setTimeout(connectDigi, Math.min(1000 * (digiFailCount + 1),
     var row = el('div', 'display:flex;gap:6px;');
     var ipIn = el('input', 'flex:1;min-width:0;background:#2a2a2a;border:1px solid #444;border-radius:8px;padding:10px;color:#f0f0f0;font-size:15px;outline:none;');
     ipIn.type = 'text'; ipIn.setAttribute('inputmode', 'decimal'); ipIn.setAttribute('autocomplete', 'off'); ipIn.placeholder = 'Box IP address';
-    try { ipIn.value = localStorage.getItem('box_ip') || '192.168.68.116'; } catch (e) { ipIn.value = '192.168.68.116'; }
+    try { ipIn.value = localStorage.getItem('box_ip') || '192.168.11.122'; } catch (e) { ipIn.value = '192.168.11.122'; }
     row.appendChild(ipIn);
     row.appendChild(btn('Connect', function () { refresh(); }));
     card.appendChild(row);
@@ -4298,7 +4298,7 @@ window._digiRetry = setTimeout(connectDigi, Math.min(1000 * (digiFailCount + 1),
     var live = window._boxMode ? digiWs : boxWs;
     if (live && live.readyState === 1) { boxUp = true; paintBox(); return; }
     if (probing) return;
-    var ip = '192.168.68.116';
+    var ip = '192.168.11.122';
     try { ip = (window.boxIpNow ? window.boxIpNow() : (localStorage.getItem('box_ip') || ip)); } catch (e) {}
     var s; probing = true;
     var done = function (ok) { if (!probing) return; probing = false; boxUp = ok; try { s.close(); } catch (e) {} paintBox(); };
@@ -4321,7 +4321,7 @@ window._digiRetry = setTimeout(connectDigi, Math.min(1000 * (digiFailCount + 1),
 .set-tile{aspect-ratio:1;border-radius:12px;border:1px solid var(--border);background:var(--surface2);color:var(--text);font-size:11px;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding:4px;}
 .set-tile .ti{font-size:22px;}
 </style>
-<script>window.boxIpNow = function () { try { var br = localStorage.getItem('bridge_ip'), tv = localStorage.getItem('tv_ip'); var p = NET_PROFILES.filter(function (x) { return x.bridge === br || x.tv === tv || x.tv === TV_IP; })[0]; if (p && p.box) return p.box; } catch (e) {} return localStorage.getItem('box_ip') || '192.168.68.116'; };</script>
+<script>window.boxIpNow = function () { var fx = function (v) { return v === ('192.168.68.' + '116') ? '192.168.11.122' : v; }; try { var br = localStorage.getItem('bridge_ip'), tv = localStorage.getItem('tv_ip'); var p = NET_PROFILES.filter(function (x) { return x.bridge === br || x.tv === tv || x.tv === TV_IP; })[0]; if (p && p.box) return fx(p.box); } catch (e) {} return fx(localStorage.getItem('box_ip') || '192.168.11.122'); };</script>
 <script>
 /* SETTINGS TABS */
 (function () {
@@ -4360,7 +4360,7 @@ window._digiRetry = setTimeout(connectDigi, Math.min(1000 * (digiFailCount + 1),
       '<div class="set-sub" id="box-wifi-note"></div>';
     function boxShell(cmd) {
       return new Promise(function (res, rej) {
-        var ip = (window.boxIpNow ? window.boxIpNow() : (localStorage.getItem('box_ip') || '192.168.68.116'));
+        var ip = (window.boxIpNow ? window.boxIpNow() : (localStorage.getItem('box_ip') || '192.168.11.122'));
         var ws, id = 'bw' + Date.now(), done = false, tm;
         var fin = function (ok, v) { if (done) return; done = true; clearTimeout(tm); try { ws.close(); } catch (e) {} if (ok) res(v); else rej(v); };
         tm = setTimeout(function () { fin(false, new Error('timeout')); }, 12000);
@@ -4410,7 +4410,7 @@ window._digiRetry = setTimeout(connectDigi, Math.min(1000 * (digiFailCount + 1),
     function sel(k) {
       Object.keys(panes).forEach(function (p) { panes[p].style.display = p === k ? 'flex' : 'none'; btns[p].className = p === k ? 'on' : ''; });
       try { localStorage.setItem('set_tab', k); } catch (e) {}
-      if (k === 'box') { if (window._boxWifiRead) window._boxWifiRead(); var i = document.getElementById('box-ip-input'); if (i) { try { i.value = localStorage.getItem('box_ip') || '192.168.68.116'; } catch (e) {} } }
+      if (k === 'box') { if (window._boxWifiRead) window._boxWifiRead(); var i = document.getElementById('box-ip-input'); if (i) { try { i.value = localStorage.getItem('box_ip') || '192.168.11.122'; } catch (e) {} } }
     }
     defs.forEach(function (d) {
       var b = document.createElement('button'); b.innerHTML = '<span style="font-size:18px;">' + d[1] + '</span><span>' + d[2] + '</span>';
