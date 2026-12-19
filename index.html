@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="UTF-8">
@@ -1232,7 +1232,7 @@ async function wakeTv() {
 function showAppMenu(pkg) {
   var old = document.getElementById('app-menu'); if (old) old.remove();
   var meta = (typeof sharedAppMeta !== 'undefined' && sharedAppMeta[pkg]) || {};
-  var name = meta.name || (typeof APP_NAMES !== 'undefined' && APP_NAMES[pkg]) || pkg.split('.').pop();
+  var name = meta.name || (typeof APP_NAMES !== 'undefined' && ((window._appLabels||{})[pkg]||APP_NAMES[pkg])) || pkg.split('.').pop();
   var m = document.createElement('div');
   m.id = 'app-menu';
   m.style.cssText = 'position:fixed;inset:0;z-index:99999;display:flex;align-items:flex-end;justify-content:center;background:rgba(0,0,0,0.6);';
@@ -2651,8 +2651,8 @@ function openBridgeControl() {
       digiWs.removeEventListener('message', handler);
       const list = document.getElementById('apps-list');
       const sortedApps = [...data.apps].sort((a, b) => {
-        const nameA = (sharedAppMeta[a] && sharedAppMeta[a].name) || APP_NAMES[a] || a.split('.').pop();
-        const nameB = (sharedAppMeta[b] && sharedAppMeta[b].name) || APP_NAMES[b] || b.split('.').pop();
+        const nameA = (sharedAppMeta[a] && sharedAppMeta[a].name) || ((window._appLabels||{})[a]||APP_NAMES[a]) || a.split('.').pop();
+        const nameB = (sharedAppMeta[b] && sharedAppMeta[b].name) || ((window._appLabels||{})[b]||APP_NAMES[b]) || b.split('.').pop();
         return nameA.localeCompare(nameB);
       });
             allAppsCache = sortedApps;
@@ -2660,7 +2660,7 @@ function openBridgeControl() {
     };
     digiWs.addEventListener('message', handler);
     digiWs.send(JSON.stringify({action: 'get_app_meta'}));
-    digiWs.send(JSON.stringify({action: 'get_apps'}));
+    digiWs.send(JSON.stringify({action: 'get_apps'})); digiWs.send(JSON.stringify({action: 'get_app_labels'}));
   }
 
   let allAppsCache = [];
@@ -2669,7 +2669,7 @@ function openBridgeControl() {
     const colors = ['#e53935','#8e24aa','#1e88e5','#00897b','#f4511e','#6d4c41','#546e7a','#c62828','#283593','#558b2f'];
     const color = (sharedAppMeta[pkg] && sharedAppMeta[pkg].color) || colors[Math.abs(pkg.split('').reduce((a,c)=>a+c.charCodeAt(0),0)) % colors.length];
     const meta = sharedAppMeta[pkg] || {};
-    const appLabel = meta.name || APP_NAMES[pkg] || pkg.split('.').pop();
+    const appLabel = meta.name || ((window._appLabels||{})[pkg]||APP_NAMES[pkg]) || pkg.split('.').pop();
     const letter = appLabel[0].toUpperCase();
     return `<button onclick="digiLaunchApp('${pkg}')" oncontextmenu="event.preventDefault();showAppMenu('${pkg}')" ontouchstart="startAppLongPress('${pkg}')" ontouchend="clearAppLongPress()" style="background:radial-gradient(circle at 35% 35%,#2a2a2a,#1a1a1a);border:1px solid rgba(255,255,255,0.08);border-radius:12px;color:#f0f0f0;padding:8px 4px;cursor:pointer;box-shadow:0 4px 0 #000;display:flex;flex-direction:column;align-items:center;gap:5px;width:100%;height:80px;overflow:hidden;">
       <div style="width:36px;height:36px;border-radius:10px;background:${color};display:flex;align-items:center;justify-content:center;font-size:18px;font-weight:800;color:#fff;flex-shrink:0;">${letter}</div>
@@ -2682,7 +2682,7 @@ function openBridgeControl() {
     if (!list) return;
     const q = query.toLowerCase().trim();
     const filtered = q ? allAppsCache.filter(pkg => {
-      const n = ((sharedAppMeta[pkg] && sharedAppMeta[pkg].name) || APP_NAMES[pkg] || pkg.split('.').pop()).toLowerCase();
+      const n = ((sharedAppMeta[pkg] && sharedAppMeta[pkg].name) || ((window._appLabels||{})[pkg]||APP_NAMES[pkg]) || pkg.split('.').pop()).toLowerCase();
       return n.includes(q);
     }) : allAppsCache;
     list.innerHTML = filtered.length ? filtered.map(pkg => renderAppBtn(pkg)).join('')
@@ -2695,7 +2695,7 @@ function openBridgeControl() {
     document.getElementById('apps-modal')?.remove();
     const search = document.getElementById('app-search');
     if (search) search.value = '';
-    const name = (sharedAppMeta[pkg]?.name) || APP_NAMES[pkg] || pkg.split('.').pop();
+    const name = (sharedAppMeta[pkg]?.name) || ((window._appLabels||{})[pkg]||APP_NAMES[pkg]) || pkg.split('.').pop();
     showToast(`🚀 Launching ${name}`);
   }
 
@@ -2712,7 +2712,7 @@ function openBridgeControl() {
   const ALL_COLORS = ['#e53935','#c62828','#ad1457','#6a1b9a','#4527a0','#1565c0','#0277bd','#00838f','#2e7d32','#558b2f','#f57f17','#e65100','#4e342e','#37474f','#546e7a','#00897b','#1e88e5','#8e24aa','#f4511e','#6d4c41'];
 
   function renameApp(pkg) {
-    const current = localStorage.getItem('appname_'+pkg) || APP_NAMES[pkg] || pkg.split('.').pop();
+    const current = localStorage.getItem('appname_'+pkg) || ((window._appLabels||{})[pkg]||APP_NAMES[pkg]) || pkg.split('.').pop();
     const currentColor = localStorage.getItem('appcolor_'+pkg) || '';
     
     const modal = document.createElement('div');
@@ -2875,13 +2875,13 @@ function tvOff() {
   function renderRunningApps(apps) {
     const tray = document.getElementById('running-apps-tray');
     if (!tray) return;
-    const sig = JSON.stringify(apps) + JSON.stringify(sharedAppMeta);
+    const sig = JSON.stringify(apps) + JSON.stringify(sharedAppMeta) + JSON.stringify(window._appLabels || {});
     if (window._traySig === sig) return;
     window._traySig = sig;
     if (!apps.length) { tray.innerHTML = ''; return; }
     tray.innerHTML = apps.map(pkg => {
       const meta = (typeof sharedAppMeta !== 'undefined' && sharedAppMeta[pkg]) || (window._appMeta && window._appMeta[pkg]) || {};
-      const name = meta.name || APP_NAMES[pkg] || pkg.split('.').pop();
+      const name = meta.name || ((window._appLabels||{})[pkg]||APP_NAMES[pkg]) || pkg.split('.').pop();
       const _colors = ['#e53935','#8e24aa','#1e88e5','#00897b','#f4511e','#6d4c41','#546e7a','#c62828','#283593','#558b2f'];
       const color = (meta.color && meta.color !== '') ? meta.color : _colors[Math.abs(pkg.split('').reduce((a,c)=>a+c.charCodeAt(0),0)) % _colors.length];
       const shadow = color && color !== '#2a2a2a' ? color : '#555';
@@ -3130,7 +3130,7 @@ function tvOff() {
     digiWs.onopen = () => {
       setDigiStatus(true, 'Connected');
       setTimeout(() => {
-        if (connectingWs.readyState === WebSocket.OPEN) connectingWs.send(JSON.stringify({action:'get_app_meta'}));
+        if (connectingWs.readyState === WebSocket.OPEN) { connectingWs.send(JSON.stringify({action:'get_app_meta'})); connectingWs.send(JSON.stringify({action:'get_app_labels'})); }
         setTimeout(refreshRunningApps, 500);
       }, 1000);
       clearInterval(window._runningAppsTimer);
@@ -3190,7 +3190,8 @@ window._digiRetry = setTimeout(connectDigi, Math.min(1000 * (digiFailCount + 1),
     digiWs.onmessage = (e) => {
       try {
         const data = JSON.parse(e.data);
-        if (data.running_apps !== undefined) {
+        if (data.labels !== undefined) { window._appLabels = Object.assign(window._appLabels || {}, data.labels); if (data.pending) setTimeout(function () { try { if (connectingWs.readyState === 1) connectingWs.send(JSON.stringify({action:'get_app_labels'})); } catch (e) {} }, 6000); try { refreshRunningApps(); } catch (e) {} return; }
+          if (data.running_apps !== undefined) {
           renderRunningApps(data.running_apps);
           return;
         }
@@ -4302,6 +4303,88 @@ window._digiRetry = setTimeout(connectDigi, Math.min(1000 * (digiFailCount + 1),
   setInterval(probeBox, 4000); probeBox();
   addSwitcher();
   try { if (localStorage.getItem('last_device') === 'box') window.switchDevice('box'); } catch (e) {}
+})();
+</script>
+<style>
+.set-tabs{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;}
+.set-tabs button{padding:8px 2px;border-radius:10px;border:1px solid var(--border);background:var(--surface2);color:var(--text-dim);font-size:12px;font-weight:700;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:2px;}
+.set-tabs button.on{border-color:var(--accent);background:var(--accent-dim);color:var(--accent);}
+.set-tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;}
+.set-tile{aspect-ratio:1;border-radius:12px;border:1px solid var(--border);background:var(--surface2);color:var(--text);font-size:11px;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding:4px;}
+.set-tile .ti{font-size:22px;}
+</style>
+<script>
+/* SETTINGS TABS */
+(function () {
+  function init() {
+    var panel = document.getElementById('settings-panel'); if (!panel) return;
+    var wrap = panel.children[1]; if (!wrap || wrap.getAttribute('data-tabs')) return;
+    wrap.setAttribute('data-tabs', '1');
+    function mk() { var d = document.createElement('div'); d.style.cssText = 'display:none;flex-direction:column;gap:14px;'; return d; }
+    var panes = { tv: mk(), digi: mk(), box: mk(), gen: mk() };
+    var cards = [].slice.call(wrap.querySelectorAll(':scope > .set-card'));
+    cards.forEach(function (c) {
+      var t = (c.querySelector('.set-title') || {}).textContent || '';
+      if (c.querySelector('#tv-ip-input')) panes.tv.appendChild(c);
+      else if (c.querySelector('#bridge-ip-input') || /TERMUX/i.test(t)) panes.digi.appendChild(c);
+      else if (/^\s*Tools/i.test(t)) c.parentNode.removeChild(c);
+      else panes.gen.appendChild(c);
+    });
+    function tile(icon, label, fn) {
+      var b = document.createElement('button'); b.className = 'set-tile';
+      b.innerHTML = '<span class="ti">' + icon + '</span><span>' + label + '</span>';
+      b.onclick = fn; return b;
+    }
+    function tiles(list) { var g = document.createElement('div'); g.className = 'set-tiles'; list.forEach(function (x) { g.appendChild(x); }); return g; }
+    function toast(m) { try { showToast(m); } catch (e) {} }
+    var ICON = { task: '\uD83D\uDCCA', wifi: '\uD83D\uDCF6', cert: '\uD83D\uDD10', log: '\uD83E\uDE7A', refresh: '\uD83D\uDD04' };
+    panes.tv.appendChild(tiles([ tile(ICON.cert, 'Certificate', function () { trustTvCertificate(); }) ]));
+    panes.digi.appendChild(tiles([
+      tile(ICON.task, 'Tasks', function () { closeSettings(); try { switchDevice('digi'); } catch (e) {} openTaskManager(); }),
+      tile(ICON.wifi, 'Wi-Fi', function () { toast('Decoder Wi-Fi comes with the next bridge update'); })
+    ]));
+    var boxCard = document.createElement('div'); boxCard.className = 'set-card';
+    boxCard.innerHTML = '<div class="set-title">\uD83D\uDCE6 TV box <span class="set-dot" id="set-dot-box" style="background:#ef5350"></span></div>' +
+      '<div class="set-row"><input id="box-ip-input" class="set-in" type="text" inputmode="decimal" placeholder="192.168.68.x"><button class="set-btn" id="box-ip-save">Save</button></div>' +
+      '<div class="set-sub">The box bridge listens on port 8765 (Termux on the box).</div>';
+    panes.box.appendChild(boxCard);
+    panes.box.appendChild(tiles([
+      tile(ICON.wifi, 'Wi-Fi', function () { closeSettings(); openBoxWifi(); }),
+      tile(ICON.task, 'Tasks', function () { closeSettings(); try { switchDevice('box'); } catch (e) {} openTaskManager(); })
+    ]));
+    panes.gen.appendChild(tiles([
+      tile(ICON.log, 'Log', function () { copyCrashLog(); }),
+      tile(ICON.refresh, 'Reload', function () { location.reload(); })
+    ]));
+    var bar = document.createElement('div'); bar.className = 'set-tabs';
+    var defs = [['tv', '\uD83D\uDCFA', 'TV'], ['digi', '\uD83D\uDCE1', 'DIGI'], ['box', '\uD83D\uDCE6', 'Box'], ['gen', '\u2699', 'General']];
+    var btns = {};
+    function sel(k) {
+      Object.keys(panes).forEach(function (p) { panes[p].style.display = p === k ? 'flex' : 'none'; btns[p].className = p === k ? 'on' : ''; });
+      try { localStorage.setItem('set_tab', k); } catch (e) {}
+      if (k === 'box') { var i = document.getElementById('box-ip-input'); if (i) { try { i.value = localStorage.getItem('box_ip') || '192.168.68.116'; } catch (e) {} } }
+    }
+    defs.forEach(function (d) {
+      var b = document.createElement('button'); b.innerHTML = '<span style="font-size:18px;">' + d[1] + '</span><span>' + d[2] + '</span>';
+      b.onclick = function () { sel(d[0]); }; btns[d[0]] = b; bar.appendChild(b);
+    });
+    wrap.insertBefore(bar, wrap.firstChild);
+    ['tv', 'digi', 'box', 'gen'].forEach(function (k) { wrap.appendChild(panes[k]); });
+    document.getElementById('box-ip-save').onclick = function () {
+      var v = (document.getElementById('box-ip-input').value || '').trim();
+      if (!v) { toast('Enter the box address'); return; }
+      try { localStorage.setItem('box_ip', v); } catch (e) {}
+      toast('Box address saved. Reload the app to reconnect.');
+    };
+    var start = 'digi';
+    try { var lt = localStorage.getItem('last_device'); start = localStorage.getItem('set_tab') || (lt === 'box' ? 'box' : lt === 'tv' ? 'tv' : 'digi'); } catch (e) {}
+    sel(panes[start] ? start : 'digi');
+    setInterval(function () {
+      var a = document.getElementById('dot-boxbr'), b = document.getElementById('set-dot-box');
+      if (a && b) b.style.background = a.style.background;
+    }, 1500);
+  }
+  init();
 })();
 </script>
 </body>
