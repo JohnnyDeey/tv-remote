@@ -2988,7 +2988,7 @@ function tvOff() {
   }
 
   // ─── DIGI DECODER ─────────────────────────────────────────
-  let currentDevice = localStorage.getItem('last_device') || 'samsung';
+  window._startDevice = localStorage.getItem('last_device') || 'samsung'; let currentDevice = localStorage.getItem('last_device') || 'samsung';
   const BRIDGE = 'ws://' + (localStorage.getItem('bridge_ip') || '') + ':8765';
   let digiWs = null;
 
@@ -4063,8 +4063,8 @@ window._digiRetry = setTimeout(connectDigi, Math.min(1000 * (digiFailCount + 1),
     if (Date.now() - st > 600 || Math.abs(dx) < 70 || Math.abs(dy) > 45 || Math.abs(dx) < 2 * Math.abs(dy)) return;
     var sam = document.getElementById('btn-samsung');
     var onSam = sam && /2px solid/.test(sam.getAttribute('style') || '');
-    if (dx < 0 && onSam) switchDevice('digi');
-    else if (dx > 0 && !onSam) switchDevice('samsung');
+    var ord = ['samsung', 'digi', 'box'], ci = ord.indexOf(localStorage.getItem('last_device') || 'samsung'); if (ci < 0) ci = 0; var ni = ci + (dx < 0 ? 1 : -1); if (ni >= 0 && ni < ord.length) switchDevice(ord[ni]);
+    
   }, { passive: true });
 })();
 </script>
@@ -4310,7 +4310,7 @@ window._digiRetry = setTimeout(connectDigi, Math.min(1000 * (digiFailCount + 1),
   }
   setInterval(probeBox, 4000); probeBox();
   addSwitcher();
-  try { if (localStorage.getItem('last_device') === 'box') window.switchDevice('box'); } catch (e) {}
+  try { var __sd = window._startDevice || 'samsung', __touched = false, __word = (__sd === 'box' ? 'BOX' : __sd === 'digi' ? 'DIGI' : 'TV'); document.addEventListener('pointerdown', function () { __touched = true; }, true); var __restore = function () { if (__touched) return; var ti = document.getElementById('app-title'); if (ti && ti.textContent.indexOf(__word) !== -1) return; try { window.switchDevice(__sd); } catch (e) {} }; __restore(); window.addEventListener('load', __restore); setTimeout(__restore, 1200); setTimeout(__restore, 3000); } catch (e) {}
 })();
 </script>
 <style>
@@ -4425,7 +4425,7 @@ window._digiRetry = setTimeout(connectDigi, Math.min(1000 * (digiFailCount + 1),
       toast('Box address saved. Reload the app to reconnect.');
     };
     var start = 'digi';
-    try { var lt = localStorage.getItem('last_device'); start = localStorage.getItem('set_tab') || (lt === 'box' ? 'box' : lt === 'tv' ? 'tv' : 'digi'); } catch (e) {}
+    try { var lt = localStorage.getItem('last_device'); start = localStorage.getItem('set_tab') || (lt === 'box' ? 'box' : lt === 'samsung' ? 'tv' : 'digi'); } catch (e) {}
     sel(panes[start] ? start : 'digi');
     setInterval(function () {
       var a = document.getElementById('dot-boxbr'), b = document.getElementById('set-dot-box');
