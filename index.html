@@ -4440,7 +4440,7 @@ window._digiRetry = setTimeout(connectDigi, Math.min(1000 * (digiFailCount + 1),
 (function () {
   if (window._chLoaded) return; window._chLoaded = true;
   var PORT = 8766, view = 'countries', country = '', favSet = {}, timer = null, chHost = '', chAt = 0, chInfo = null;
-  var allCountries = [], curItems = [], curOpts = {}, base = { view: 'countries' }, nowUrl = '', nowGroup = '';
+  var allCountries = [], curItems = [], curOpts = {}, base = { view: 'countries' }, nowUrl = '', nowGroup = '', nowName = '';
   var $ = function (id) { return document.getElementById(id); };
   function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
   function lsGet(k) { try { return localStorage.getItem(k) || ''; } catch (e) { return ''; } }
@@ -4531,7 +4531,9 @@ window._digiRetry = setTimeout(connectDigi, Math.min(1000 * (digiFailCount + 1),
     '@keyframes chp{50%{opacity:.4}}' +
     '#ch-msg{padding:20px 16px;color:#9fb0c0;text-align:center}' +
     '#ch-bar{display:flex;align-items:center;gap:8px;padding:8px 10px calc(env(safe-area-inset-bottom,0px) + 8px);border-top:1px solid #1f2933}' +
-    '#ch-status{flex:1;min-width:0;font-size:13px;color:#9fb0c0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}';
+    '#ch-status{flex:1;min-width:0;font-size:13px;color:#9fb0c0;overflow:hidden;white-space:nowrap}' +
+    '.mq{display:inline-block;padding-left:100%;animation:chm 14s linear infinite;color:#34d399}' +
+    '@keyframes chm{from{transform:translateX(0)}to{transform:translateX(-100%)}}';
   document.head.appendChild(css);
 
   var ov = el('div'); ov.id = 'ch-ov';
@@ -4551,7 +4553,7 @@ window._digiRetry = setTimeout(connectDigi, Math.min(1000 * (digiFailCount + 1),
     var b = el('button', '', k[1]);
     b.onclick = function () {
       api('/api/key', { key: k[0] }).then(function () {
-        if (k[0] === 'stop') { nowUrl = ''; nowGroup = ''; lsSet(nowKey(), ''); lsSet(nowKey() + 'g', ''); refreshNow(); say('Stopped'); }
+        if (k[0] === 'stop') { nowUrl = ''; nowGroup = ''; nowName = ''; lsSet(nowKey() + 'n', ''); lsSet(nowKey(), ''); lsSet(nowKey() + 'g', ''); refreshNow(); say('Stopped'); }
       }, function (e) { say('Not connected: ' + e.message); });
     };
     bar.appendChild(b);
@@ -4559,7 +4561,16 @@ window._digiRetry = setTimeout(connectDigi, Math.min(1000 * (digiFailCount + 1),
   ov.appendChild(top); ov.appendChild(list); ov.appendChild(bar);
   document.body.appendChild(ov);
 
-  function say(m) { status.textContent = m; }
+  var sayTimer = null;
+  function showNow() {
+    status.textContent = '';
+    if (nowName) {
+      var s = el('span', 'mq', '\u25CF ' + nowName);
+      s.style.animationDuration = Math.max(8, (nowName.length * 9 + 320) / 50) + 's';
+      status.appendChild(s);
+    } else { status.textContent = 'Nothing playing'; }
+  }
+  function say(m) { clearTimeout(sayTimer); status.textContent = m; sayTimer = setTimeout(showNow, 3500); }
   function msg(text, retry) {
     list.textContent = '';
     var d = el('div', '', text); d.id = 'ch-msg';
@@ -4590,7 +4601,7 @@ window._digiRetry = setTimeout(connectDigi, Math.min(1000 * (digiFailCount + 1),
     api('/api/play', { url: c.url }).then(function () {
       nowUrl = c.url; nowGroup = c.group || '';
       lsSet(nowKey(), nowUrl); lsSet(nowKey() + 'g', nowGroup);
-      histAdd(c); refreshNow(); say('Playing: ' + c.name);
+      nowName = c.name; lsSet(nowKey() + 'n', nowName); histAdd(c); refreshNow(); showNow();
     }, function (e) { say('Could not play: ' + e.message); });
   }
   function chRow(c, o) {
@@ -4716,11 +4727,11 @@ window._digiRetry = setTimeout(connectDigi, Math.min(1000 * (digiFailCount + 1),
 
   function open() {
     ov.classList.add('open');
-    nowUrl = lsGet(nowKey()); nowGroup = lsGet(nowKey() + 'g');
+    nowUrl = lsGet(nowKey()); nowGroup = lsGet(nowKey() + 'g'); nowName = lsGet(nowKey() + 'n');
     setTitle('Channels');
     msg('Checking the connection to the ' + who() + '...');
     check(true).then(function (ip) {
-      say('Connected \u00B7 ' + ip + ' \u00B7 ' + chInfo.channels + ' channels');
+      status.title = 'Connected \u00B7 ' + ip + ' \u00B7 ' + chInfo.channels + ' channels'; showNow();
       showCountries();
     }, function (e) { fail(e, open); });
   }
