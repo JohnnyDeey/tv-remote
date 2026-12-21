@@ -4570,7 +4570,20 @@ window._digiRetry = setTimeout(connectDigi, Math.min(1000 * (digiFailCount + 1),
       status.appendChild(s);
     } else { status.textContent = 'Nothing playing'; }
   }
-  function say(m) { clearTimeout(sayTimer); status.textContent = m; sayTimer = setTimeout(showNow, 3500); }
+  var sayUntil = 0, nowTimer = null, lastPlayAt = 0;
+  function say(m) { clearTimeout(sayTimer); status.textContent = m; sayUntil = Date.now() + 3500; sayTimer = setTimeout(showNow, 3500); }
+  function pollNow() {
+    if (!ov.classList.contains('open') || !chHost) return;
+    api('/api/now').then(function (r) {
+      var ch = r && r.channel, on = !!(r && r.playing && ch && ch.url);
+      if (!on && Date.now() - lastPlayAt < 6000) return;
+      var u = on ? ch.url : '';
+      if (u === nowUrl) return;
+      nowUrl = u; nowGroup = on ? (ch.group || '') : ''; nowName = on ? (ch.name || '') : '';
+      lsSet(nowKey(), nowUrl); lsSet(nowKey() + 'g', nowGroup); lsSet(nowKey() + 'n', nowName);
+      refreshNow(); if (Date.now() > sayUntil) showNow();
+    }, function () {});
+  }
   function msg(text, retry) {
     list.textContent = '';
     var d = el('div', '', text); d.id = 'ch-msg';
@@ -4601,7 +4614,7 @@ window._digiRetry = setTimeout(connectDigi, Math.min(1000 * (digiFailCount + 1),
     api('/api/play', { url: c.url }).then(function () {
       nowUrl = c.url; nowGroup = c.group || '';
       lsSet(nowKey(), nowUrl); lsSet(nowKey() + 'g', nowGroup);
-      nowName = c.name; lsSet(nowKey() + 'n', nowName); histAdd(c); refreshNow(); showNow();
+      lastPlayAt = Date.now(); nowName = c.name; lsSet(nowKey() + 'n', nowName); histAdd(c); refreshNow(); showNow();
     }, function (e) { say('Could not play: ' + e.message); });
   }
   function chRow(c, o) {
@@ -4732,10 +4745,11 @@ window._digiRetry = setTimeout(connectDigi, Math.min(1000 * (digiFailCount + 1),
     msg('Checking the connection to the ' + who() + '...');
     check(true).then(function (ip) {
       status.title = 'Connected \u00B7 ' + ip + ' \u00B7 ' + chInfo.channels + ' channels'; showNow();
+      pollNow(); clearInterval(nowTimer); nowTimer = setInterval(pollNow, 5000);
       showCountries();
     }, function (e) { fail(e, open); });
   }
-  function close() { ov.classList.remove('open'); }
+  function close() { ov.classList.remove('open'); clearInterval(nowTimer); }
   window.openChannels = open;
   window.addEventListener('popstate', function () { if (ov.classList.contains('open')) close(); });
 
