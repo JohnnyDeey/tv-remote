@@ -4321,7 +4321,7 @@ window._digiRetry = setTimeout(connectDigi, Math.min(1000 * (digiFailCount + 1),
 .set-tile{aspect-ratio:1;border-radius:12px;border:1px solid var(--border);background:var(--surface2);color:var(--text);font-size:11px;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding:4px;}
 .set-tile .ti{font-size:22px;}
 </style>
-<script>window.boxIpNow = function () { var fx = function (v) { return v === ('192.168.68.' + '116') ? '192.168.11.122' : v; }; try { var br = localStorage.getItem('bridge_ip'), tv = localStorage.getItem('tv_ip'); var p = NET_PROFILES.filter(function (x) { return x.bridge === br || x.tv === tv || x.tv === TV_IP; })[0]; if (p && p.box) return fx(p.box); } catch (e) {} return fx(localStorage.getItem('box_ip') || '192.168.11.122'); };</script>
+<script>window.boxIpNow = function () { var fx = function (v) { return v; }; try { var br = localStorage.getItem('bridge_ip'), tv = localStorage.getItem('tv_ip'); var p = NET_PROFILES.filter(function (x) { return x.bridge === br || x.tv === tv || x.tv === TV_IP; })[0]; if (p && p.box) return fx(p.box); } catch (e) {} return fx(localStorage.getItem('box_ip') || '192.168.11.122'); };</script>
 <script>
 /* SETTINGS TABS */
 (function () {
@@ -4448,7 +4448,19 @@ window._digiRetry = setTimeout(connectDigi, Math.min(1000 * (digiFailCount + 1),
     if (isBox()) { try { return window.boxIpNow ? window.boxIpNow() : lsGet('box_ip'); } catch (e) { return ''; } }
     return lsGet('bridge_ip');
   }
-  function base() { return 'http://' + host() + ':' + PORT; }
+  var chHost = '';
+  function base() { return 'http://' + (chHost || host()) + ':' + PORT; }
+  function probe(ip) {
+    var c = new AbortController(), tm = setTimeout(function () { c.abort(); }, 3000);
+    return fetch('http://' + ip + ':' + PORT + '/api/status', { signal: c.signal }).then(function (r) {
+      clearTimeout(tm); if (!r.ok) throw new Error('HTTP ' + r.status); return r.json();
+    }, function (e) { clearTimeout(tm); throw e; }).then(function (j) { return { ip: ip, st: j }; });
+  }
+  function findServer() {
+    var ip = host();
+    if (!ip) return Promise.reject(new Error('no address set'));
+    return probe(ip);
+  }
 
   function api(path, body) {
     var c = new AbortController(), tm = setTimeout(function () { c.abort(); }, 8000);
@@ -4580,7 +4592,7 @@ window._digiRetry = setTimeout(connectDigi, Math.min(1000 * (digiFailCount + 1),
   };
 
   function open() {
-    ov.classList.add('open'); say(isBox() ? 'Box' : 'DIGI');
+    ov.classList.add('open'); chHost = ''; say('Checking ' + (isBox() ? 'box' : 'decoder') + '...'); findServer().then(function (r) { chHost = r.ip; say('Connected \u00B7 ' + r.ip + ' \u00B7 ' + (r.st && r.st.channels != null ? r.st.channels + ' channels' : 'ready')); if (view === 'countries' || !list.firstChild) showCountries(); }, function (e) { say('Not connected'); msg('Not connected to ' + host() + ' (port ' + PORT + '). Check the IP address in Settings, ' + (isBox() ? 'Box' : 'DIGI') + ' tab.', open); }); return;
     if (view === 'countries' || !list.firstChild) showCountries();
   }
   function close() { ov.classList.remove('open'); }
