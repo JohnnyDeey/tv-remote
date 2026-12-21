@@ -1057,7 +1057,7 @@ function saveProfiles() {
 }
 window.addEventListener('load', function () {
   try {   // use the networks you saved, if any
-    var s = JSON.parse(localStorage.getItem('net_profiles') || 'null');
+    var s = JSON.parse('null');
     if (s) s.forEach(function (p, i) { if (NET_PROFILES[i]) { NET_PROFILES[i].bridge = p.bridge; NET_PROFILES[i].tv = p.tv; if (p.box) NET_PROFILES[i].box = p.box; } });
   } catch (e) {}
   var orig = window.showSettings;
@@ -1639,7 +1639,7 @@ function openBridgeControl() {
       <span id="bridge-ip-display" style="display:none;"></span>
     </div>
 
-    <div class="set-card">
+    <div class="set-card" style="display:none">
       <div class="set-title">🌐 Networks</div>
       <div class="set-sub">The addresses the app tries when you switch network.</div>
       <div class="set-label">Home: decoder, TV, box</div>
@@ -3055,11 +3055,8 @@ function tvOff() {
   }
 
   // known networks: the decoder (bridge) and TV addresses on each
-  const NET_PROFILES = [
-    { name: 'Home',    bridge: '192.168.68.107', tv: '192.168.68.100', box: '192.168.11.122' },
-    { name: 'Hotspot', bridge: '10.136.134.200',  tv: '10.136.134.201', box: '10.154.47.68' }
-  ];
-    try { var _sp = JSON.parse(localStorage.getItem('net_profiles') || 'null'); if (_sp) _sp.forEach(function (p, i) { if (NET_PROFILES[i]) { NET_PROFILES[i].bridge = p.bridge; NET_PROFILES[i].tv = p.tv; if (p.box) NET_PROFILES[i].box = p.box; } }); } catch (e) {}
+  const NET_PROFILES = [{ name: 'Saved', get bridge() { return localStorage.getItem('bridge_ip') || ''; }, get tv() { return localStorage.getItem('tv_ip') || ''; }, get box() { return localStorage.getItem('box_ip') || ''; } }];
+    try { var _sp = JSON.parse('null'); if (_sp) _sp.forEach(function (p, i) { if (NET_PROFILES[i]) { NET_PROFILES[i].bridge = p.bridge; NET_PROFILES[i].tv = p.tv; if (p.box) NET_PROFILES[i].box = p.box; } }); } catch (e) {}
   // ---- TV is found on its own: try every known TV address, use whichever answers ----
   async function probeTv(ip, ms) {
     try {
@@ -3124,7 +3121,7 @@ function tvOff() {
   function connectDigi() {
     if (digiWs && (digiWs.readyState === WebSocket.OPEN || digiWs.readyState === WebSocket.CONNECTING)) return;
     
-    const savedBridge = window._boxMode ? (window.boxIpNow ? window.boxIpNow() : (localStorage.getItem('box_ip') || '192.168.11.122')) : localStorage.getItem('bridge_ip');
+    const savedBridge = window._boxMode ? (window.boxIpNow ? window.boxIpNow() : (localStorage.getItem('box_ip') || '')) : localStorage.getItem('bridge_ip');
     if (!savedBridge) {
       updateWifiIcon('digi-status-dot', 'disconnected');
       showToast('Set DIGI Bridge IP in Settings');
@@ -4172,7 +4169,7 @@ window._digiRetry = setTimeout(connectDigi, Math.min(1000 * (digiFailCount + 1),
     var row = el('div', 'display:flex;gap:6px;');
     var ipIn = el('input', 'flex:1;min-width:0;background:#2a2a2a;border:1px solid #444;border-radius:8px;padding:10px;color:#f0f0f0;font-size:15px;outline:none;');
     ipIn.type = 'text'; ipIn.setAttribute('inputmode', 'decimal'); ipIn.setAttribute('autocomplete', 'off'); ipIn.placeholder = 'Box IP address';
-    try { ipIn.value = localStorage.getItem('box_ip') || '192.168.11.122'; } catch (e) { ipIn.value = '192.168.11.122'; }
+    try { ipIn.value = localStorage.getItem('box_ip') || ''; } catch (e) { ipIn.value = ''; }
     row.appendChild(ipIn);
     row.appendChild(btn('Connect', function () { refresh(); }));
     card.appendChild(row);
@@ -4298,17 +4295,17 @@ window._digiRetry = setTimeout(connectDigi, Math.min(1000 * (digiFailCount + 1),
     var live = window._boxMode ? digiWs : boxWs;
     if (live && live.readyState === 1) { boxUp = true; paintBox(); return; }
     if (probing) return;
-    var ip = '192.168.11.122';
+    var ip = '';
     try { ip = (window.boxIpNow ? window.boxIpNow() : (localStorage.getItem('box_ip') || ip)); } catch (e) {}
     var s; probing = true;
-    var done = function (ok) { if (!probing) return; probing = false; if (ok) { fails = 0; boxUp = true; } else { fails++; if (fails >= 3) boxUp = false; } try { s.close(); } catch (e) {} paintBox(); };
+    var done = function (ok) { if (!probing) return; probing = false; if (ok) { fails = 0; boxUp = true; } else { fails++; boxUp = false; } try { s.close(); } catch (e) {} paintBox(); };
     try { s = new WebSocket('ws://' + ip + ':8765'); } catch (e) { done(false); return; }
     s.onopen = function () { done(true); };
     s.onerror = function () { done(false); };
     s.onclose = function () { done(false); };
     setTimeout(function () { done(false); }, 5000);
   }
-  setInterval(probeBox, 4000); probeBox();
+  setInterval(probeBox, 2000); probeBox();
   addSwitcher();
   try { var __sd = window._startDevice || 'samsung', __touched = false, __word = (__sd === 'box' ? 'BOX' : __sd === 'digi' ? 'DIGI' : 'TV'); document.addEventListener('pointerdown', function () { __touched = true; }, true); var __restore = function () { if (__touched) return; var ti = document.getElementById('app-title'); if (ti && ti.textContent.indexOf(__word) !== -1) return; try { window.switchDevice(__sd); } catch (e) {} }; __restore(); window.addEventListener('load', __restore); setTimeout(__restore, 1200); setTimeout(__restore, 3000); } catch (e) {}
 })();
@@ -4321,7 +4318,7 @@ window._digiRetry = setTimeout(connectDigi, Math.min(1000 * (digiFailCount + 1),
 .set-tile{aspect-ratio:1;border-radius:12px;border:1px solid var(--border);background:var(--surface2);color:var(--text);font-size:11px;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding:4px;}
 .set-tile .ti{font-size:22px;}
 </style>
-<script>window.boxIpNow = function () { var fx = function (v) { return v; }; try { var br = localStorage.getItem('bridge_ip'), tv = localStorage.getItem('tv_ip'); var p = NET_PROFILES.filter(function (x) { return x.bridge === br || x.tv === tv || x.tv === TV_IP; })[0]; if (p && p.box) return fx(p.box); } catch (e) {} return fx(localStorage.getItem('box_ip') || '192.168.11.122'); };</script>
+<script>window.boxIpNow = function () { var fx = function (v) { return v; }; try { var br = localStorage.getItem('bridge_ip'), tv = localStorage.getItem('tv_ip'); var p = NET_PROFILES.filter(function (x) { return x.bridge === br || x.tv === tv || x.tv === TV_IP; })[0]; if (p && p.box) return fx(p.box); } catch (e) {} return fx(localStorage.getItem('box_ip') || ''); };</script>
 <script>
 /* SETTINGS TABS */
 (function () {
@@ -4360,7 +4357,7 @@ window._digiRetry = setTimeout(connectDigi, Math.min(1000 * (digiFailCount + 1),
       '<div class="set-sub" id="box-wifi-note"></div>';
     function boxShell(cmd) {
       return new Promise(function (res, rej) {
-        var ip = (window.boxIpNow ? window.boxIpNow() : (localStorage.getItem('box_ip') || '192.168.11.122'));
+        var ip = (window.boxIpNow ? window.boxIpNow() : (localStorage.getItem('box_ip') || ''));
         var ws, id = 'bw' + Date.now(), done = false, tm;
         var fin = function (ok, v) { if (done) return; done = true; clearTimeout(tm); try { ws.close(); } catch (e) {} if (ok) res(v); else rej(v); };
         tm = setTimeout(function () { fin(false, new Error('timeout')); }, 12000);
@@ -4410,7 +4407,7 @@ window._digiRetry = setTimeout(connectDigi, Math.min(1000 * (digiFailCount + 1),
     function sel(k) {
       Object.keys(panes).forEach(function (p) { panes[p].style.display = p === k ? 'flex' : 'none'; btns[p].className = p === k ? 'on' : ''; });
       try { localStorage.setItem('set_tab', k); } catch (e) {}
-      if (k === 'box') { if (window._boxWifiRead) window._boxWifiRead(); var i = document.getElementById('box-ip-input'); if (i) { try { i.value = localStorage.getItem('box_ip') || '192.168.11.122'; } catch (e) {} } }
+      if (k === 'box') { if (window._boxWifiRead) window._boxWifiRead(); var i = document.getElementById('box-ip-input'); if (i) { try { i.value = localStorage.getItem('box_ip') || ''; } catch (e) {} } }
     }
     defs.forEach(function (d) {
       var b = document.createElement('button'); b.innerHTML = '<span style="font-size:18px;">' + d[1] + '</span><span>' + d[2] + '</span>';
@@ -4631,7 +4628,7 @@ window._digiRetry = setTimeout(connectDigi, Math.min(1000 * (digiFailCount + 1),
   }
   function play(c) {
     say('Starting: ' + c.name);
-    api('/api/play', { url: c.url }).then(function () {
+    api('/api/play', { url: c.url, group: c.group || '' }).then(function () {
       nowUrl = c.url; nowGroup = c.group || '';
       lsSet(nowKey(), nowUrl); lsSet(nowKey() + 'g', nowGroup);
       lastPlayAt = Date.now(); nowName = c.name; lsSet(nowKey() + 'n', nowName); histAdd(c); refreshNow(); showNow();
@@ -4771,6 +4768,15 @@ window._digiRetry = setTimeout(connectDigi, Math.min(1000 * (digiFailCount + 1),
   }
   function close() { ov.classList.remove('open'); clearInterval(nowTimer); }
   window.openChannels = open;
+    window.channelsBack = function () {
+      if (!ov.classList.contains('open')) return false;
+      var bs = ov.querySelectorAll('button');
+      for (var i = 0; i < bs.length; i++) {
+        var t = (bs[i].textContent || '').trim();
+        if (/^(\u2190|\u2039|\u25C0|\u2B05|Back)/i.test(t) && bs[i].offsetParent !== null) { bs[i].click(); return true; }
+      }
+      close(); return true;
+    };
   window.addEventListener('popstate', function () { if (ov.classList.contains('open')) close(); });
 
   function addButton() {
@@ -4792,6 +4798,47 @@ window._digiRetry = setTimeout(connectDigi, Math.min(1000 * (digiFailCount + 1),
     b.style.display = (lsGet('last_device') || 'samsung') === 'samsung' ? 'none' : 'flex';
   }
   setInterval(sync, 700); sync();
+})();
+</script>
+<script>
+/* BACK */
+(function () {
+  var last = 0, tt = null;
+  function toast(msg) {
+    var d = document.getElementById('back-toast');
+    if (!d) {
+      d = document.createElement('div'); d.id = 'back-toast';
+      d.style.cssText = 'position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:rgba(30,30,30,.95);color:#fff;padding:10px 16px;border-radius:20px;font:14px system-ui,sans-serif;z-index:2147483000;pointer-events:none;transition:opacity .2s';
+      document.body.appendChild(d);
+    }
+    d.textContent = msg; d.style.opacity = '1';
+    clearTimeout(tt); tt = setTimeout(function () { d.style.opacity = '0'; }, 1800);
+  }
+  function visible(id) { var e = document.getElementById(id); return !!e && getComputedStyle(e).display !== 'none'; }
+  // closes the top-most open layer; returns true if something was closed
+  function closeTop() {
+    try { if (window.channelsBack && window.channelsBack()) return true; } catch (e) {}
+    var ids = ['ask-confirm', 'rename-modal', 'app-menu', 'kill-app-menu', 'tm-overlay', 'running-apps-sheet', 'apps-modal', 'net-callout'];
+    for (var i = 0; i < ids.length; i++) { var e = document.getElementById(ids[i]); if (e) { e.remove(); return true; } }
+    if (visible('settings-panel')) {
+      try { if (typeof closeSettings === 'function') closeSettings(); else document.getElementById('settings-panel').style.display = 'none'; } catch (e) { document.getElementById('settings-panel').style.display = 'none'; }
+      return true;
+    }
+    return false;
+  }
+  function exitApp(A) {
+    try { if (A && A.exitApp) { A.exitApp(); return; } } catch (e) {}
+    try { if (navigator.app && navigator.app.exitApp) { navigator.app.exitApp(); return; } } catch (e) {}
+    toast('Cannot close from here, use the Home button');
+  }
+  var A = window.Capacitor && Capacitor.Plugins && Capacitor.Plugins.App;
+  if (!A || !A.addListener) return;   // browser or old APK: the page keeps its normal behaviour
+  A.addListener('backButton', function () {
+    if (closeTop()) { last = 0; return; }
+    var now = Date.now();
+    if (now - last < 2000) { exitApp(A); return; }
+    last = now; toast('Press back again to exit');
+  });
 })();
 </script>
 </body>
