@@ -4439,40 +4439,58 @@ window._digiRetry = setTimeout(connectDigi, Math.min(1000 * (digiFailCount + 1),
 /* CHANNELS */
 (function () {
   if (window._chLoaded) return; window._chLoaded = true;
-  var PORT = 8766, view = 'countries', country = '', favSet = {}, timer = null;
+  var PORT = 8766, view = 'countries', country = '', favSet = {}, timer = null, chHost = '', chAt = 0;
   var $ = function (id) { return document.getElementById(id); };
   function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
   function lsGet(k) { try { return localStorage.getItem(k) || ''; } catch (e) { return ''; } }
   function isBox() { return !!window._boxMode || lsGet('last_device') === 'box'; }
-  function host() {
+  function who() { return isBox() ? 'box' : 'decoder'; }
+
+  // the full IP the app is using for this device right now
+  function savedIp() {
     if (isBox()) { try { return window.boxIpNow ? window.boxIpNow() : lsGet('box_ip'); } catch (e) { return ''; } }
     return lsGet('bridge_ip');
   }
-  var chHost = '';
-  function base() { return 'http://' + (chHost || host()) + ':' + PORT; }
-  function probe(ip) {
-    var c = new AbortController(), tm = setTimeout(function () { c.abort(); }, 3000);
-    return fetch('http://' + ip + ':' + PORT + '/api/status', { signal: c.signal }).then(function (r) {
-      clearTimeout(tm); if (!r.ok) throw new Error('HTTP ' + r.status); return r.json();
-    }, function (e) { clearTimeout(tm); throw e; }).then(function (j) { return { ip: ip, st: j }; });
+  function liveIp() {
+    try {
+      if (typeof digiWs !== 'undefined' && digiWs && digiWs.readyState === 1) {
+        var m = /^ws:\/\/([^:\/]+):/.exec(digiWs.url || '');
+        if (m && (!isBox() || m[1] !== lsGet('bridge_ip'))) return m[1];
+      }
+    } catch (e) {}
+    return '';
   }
-  function findServer() {
-    var ip = host();
-    if (!ip) return Promise.reject(new Error('no address set'));
-    return probe(ip);
-  }
+  function currentIp() { return liveIp() || savedIp(); }
 
-  function api(path, body) {
-    var c = new AbortController(), tm = setTimeout(function () { c.abort(); }, 8000);
-    var o = { signal: c.signal };
-    if (body) { o.method = 'POST'; o.headers = { 'Content-Type': 'application/json' }; o.body = JSON.stringify(body); }
-    return fetch(base() + path, o).then(function (r) {
+  function fetchJson(url, ms, opt) {
+    var c = new AbortController(), tm = setTimeout(function () { c.abort(); }, ms);
+    opt = opt || {}; opt.signal = c.signal;
+    return fetch(url, opt).then(function (r) {
       return r.text().then(function (tx) {
         clearTimeout(tm);
         if (!r.ok) throw new Error('HTTP ' + r.status + (tx ? ' ' + tx.slice(0, 80) : ''));
         try { return JSON.parse(tx); } catch (e) { return tx; }
       });
     }, function (e) { clearTimeout(tm); throw e; });
+  }
+
+  // silent check: can the phone talk to this device on its full IP? then use that IP
+  var chInfo = null;
+  function check(force) {
+    var ip = currentIp();
+    if (!ip) return Promise.reject(new Error('no address for the ' + who()));
+    if (!force && ip === chHost && Date.now() - chAt < 10000) return Promise.resolve(ip);
+    return fetchJson('http://' + ip + ':' + PORT + '/api/status', 3000).then(function (st) {
+      if (!st || typeof st !== 'object' || st.channels == null) throw new Error('no channel server on ' + ip);
+      chHost = ip; chAt = Date.now(); chInfo = st; return ip;
+    }, function () { chHost = ''; throw new Error('cannot reach ' + ip + ':' + PORT); });
+  }
+  function api(path, body) {
+    return check(false).then(function (ip) {
+      var o = {};
+      if (body) { o.method = 'POST'; o.headers = { 'Content-Type': 'application/json' }; o.body = JSON.stringify(body); }
+      return fetchJson('http://' + ip + ':' + PORT + path, 8000, o);
+    });
   }
 
   var css = document.createElement('style');
@@ -4508,7 +4526,7 @@ window._digiRetry = setTimeout(connectDigi, Math.min(1000 * (digiFailCount + 1),
   bar.appendChild(status);
   [['prev', '\u23EE'], ['pause', '\u23EF'], ['next', '\u23ED'], ['stop', '\u23F9']].forEach(function (k) {
     var b = el('button', '', k[1]);
-    b.onclick = function () { api('/api/key', { key: k[0] }).catch(function (e) { say('Error: ' + e.message); }); };
+    b.onclick = function () { api('/api/key', { key: k[0] }).catch(function (e) { say('Not connected: ' + e.message); }); };
     bar.appendChild(b);
   });
   ov.appendChild(top); ov.appendChild(list); ov.appendChild(bar);
@@ -4521,9 +4539,7 @@ window._digiRetry = setTimeout(connectDigi, Math.min(1000 * (digiFailCount + 1),
     if (retry) { var b = el('button', '', 'Try again'); b.style.marginTop = '12px'; b.onclick = retry; d.appendChild(el('br')); d.appendChild(b); }
     list.appendChild(d);
   }
-  function fail(e, retry) {
-    msg('Cannot reach the channel server at ' + base() + '. Check that the device is on the same Wi-Fi and its address in Settings is right. (' + (e && e.message || e) + ')', retry);
-  }
+  function fail(e, retry) { say('Not connected'); msg('Not connected to the ' + who() + ': ' + (e && e.message || e) + '. Check that it shows connected and that its IP address in Settings is right.', retry); }
   function setTitle(t) { title.textContent = t; }
 
   function loadFavs() {
@@ -4592,8 +4608,12 @@ window._digiRetry = setTimeout(connectDigi, Math.min(1000 * (digiFailCount + 1),
   };
 
   function open() {
-    ov.classList.add('open'); chHost = ''; say('Checking ' + (isBox() ? 'box' : 'decoder') + '...'); findServer().then(function (r) { chHost = r.ip; say('Connected \u00B7 ' + r.ip + ' \u00B7 ' + (r.st && r.st.channels != null ? r.st.channels + ' channels' : 'ready')); if (view === 'countries' || !list.firstChild) showCountries(); }, function (e) { say('Not connected'); msg('Not connected to ' + host() + ' (port ' + PORT + '). Check the IP address in Settings, ' + (isBox() ? 'Box' : 'DIGI') + ' tab.', open); }); return;
-    if (view === 'countries' || !list.firstChild) showCountries();
+    ov.classList.add('open'); setTitle('Channels');
+    msg('Checking the connection to the ' + who() + '...');
+    check(true).then(function (ip) {
+      say('Connected \u00B7 ' + ip + ' \u00B7 ' + chInfo.channels + ' channels');
+      showCountries();
+    }, function (e) { fail(e, open); });
   }
   function close() { ov.classList.remove('open'); }
   window.openChannels = open;
