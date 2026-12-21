@@ -4435,6 +4435,179 @@ window._digiRetry = setTimeout(connectDigi, Math.min(1000 * (digiFailCount + 1),
   init();
 })();
 </script>
+<script>
+/* CHANNELS */
+(function () {
+  if (window._chLoaded) return; window._chLoaded = true;
+  var PORT = 8766, view = 'countries', country = '', favSet = {}, timer = null;
+  var $ = function (id) { return document.getElementById(id); };
+  function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+  function lsGet(k) { try { return localStorage.getItem(k) || ''; } catch (e) { return ''; } }
+  function isBox() { return !!window._boxMode || lsGet('last_device') === 'box'; }
+  function host() {
+    if (isBox()) { try { return window.boxIpNow ? window.boxIpNow() : lsGet('box_ip'); } catch (e) { return ''; } }
+    return lsGet('bridge_ip');
+  }
+  function base() { return 'http://' + host() + ':' + PORT; }
+
+  function api(path, body) {
+    var c = new AbortController(), tm = setTimeout(function () { c.abort(); }, 8000);
+    var o = { signal: c.signal };
+    if (body) { o.method = 'POST'; o.headers = { 'Content-Type': 'application/json' }; o.body = JSON.stringify(body); }
+    return fetch(base() + path, o).then(function (r) {
+      return r.text().then(function (tx) {
+        clearTimeout(tm);
+        if (!r.ok) throw new Error('HTTP ' + r.status + (tx ? ' ' + tx.slice(0, 80) : ''));
+        try { return JSON.parse(tx); } catch (e) { return tx; }
+      });
+    }, function (e) { clearTimeout(tm); throw e; });
+  }
+
+  var css = document.createElement('style');
+  css.textContent =
+    '#ch-ov{position:fixed;inset:0;z-index:99990;display:none;flex-direction:column;background:#0b0f14;color:#e6edf3;font:15px system-ui,sans-serif}' +
+    '#ch-ov.open{display:flex}' +
+    '#ch-top{display:flex;align-items:center;gap:8px;padding:calc(env(safe-area-inset-top,0px) + 8px) 10px 8px;border-bottom:1px solid #1f2933}' +
+    '#ch-top input{flex:1;min-width:0;padding:9px 10px;border-radius:10px;border:1px solid #2b3744;background:#111820;color:#e6edf3;font-size:15px}' +
+    '#ch-ov button{border:1px solid #2b3744;background:#18212b;color:#e6edf3;border-radius:10px;padding:9px 12px;font-size:16px;cursor:pointer}' +
+    '#ch-ov button:active{background:#223040}' +
+    '#ch-title{font-weight:700;white-space:nowrap}' +
+    '#ch-list{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch}' +
+    '.ch-row{display:flex;align-items:center;gap:8px;padding:12px 14px;border-bottom:1px solid #151d26}' +
+    '.ch-row .n{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}' +
+    '.ch-row .c{color:#7d8b99;font-size:13px}' +
+    '.ch-row .s{border:none!important;background:none!important;font-size:20px;padding:2px 8px!important}' +
+    '#ch-msg{padding:20px 16px;color:#9fb0c0;text-align:center}' +
+    '#ch-bar{display:flex;align-items:center;gap:8px;padding:8px 10px calc(env(safe-area-inset-bottom,0px) + 8px);border-top:1px solid #1f2933}' +
+    '#ch-status{flex:1;min-width:0;font-size:13px;color:#9fb0c0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}';
+  document.head.appendChild(css);
+
+  var ov = el('div'); ov.id = 'ch-ov';
+  var top = el('div'); top.id = 'ch-top';
+  var bBack = el('button', '', '\u2190');
+  var title = el('span', '', 'Channels'); title.id = 'ch-title';
+  var inp = el('input'); inp.type = 'search'; inp.placeholder = 'Search channels'; inp.id = 'ch-search';
+  var bFav = el('button', '', '\u2B50');
+  var bRef = el('button', '', '\u21BB');
+  top.appendChild(bBack); top.appendChild(title); top.appendChild(inp); top.appendChild(bFav); top.appendChild(bRef);
+  var list = el('div'); list.id = 'ch-list';
+  var bar = el('div'); bar.id = 'ch-bar';
+  var status = el('div', '', ''); status.id = 'ch-status';
+  bar.appendChild(status);
+  [['prev', '\u23EE'], ['pause', '\u23EF'], ['next', '\u23ED'], ['stop', '\u23F9']].forEach(function (k) {
+    var b = el('button', '', k[1]);
+    b.onclick = function () { api('/api/key', { key: k[0] }).catch(function (e) { say('Error: ' + e.message); }); };
+    bar.appendChild(b);
+  });
+  ov.appendChild(top); ov.appendChild(list); ov.appendChild(bar);
+  document.body.appendChild(ov);
+
+  function say(m) { status.textContent = m; }
+  function msg(text, retry) {
+    list.textContent = '';
+    var d = el('div', '', text); d.id = 'ch-msg';
+    if (retry) { var b = el('button', '', 'Try again'); b.style.marginTop = '12px'; b.onclick = retry; d.appendChild(el('br')); d.appendChild(b); }
+    list.appendChild(d);
+  }
+  function fail(e, retry) {
+    msg('Cannot reach the channel server at ' + base() + '. Check that the device is on the same Wi-Fi and its address in Settings is right. (' + (e && e.message || e) + ')', retry);
+  }
+  function setTitle(t) { title.textContent = t; }
+
+  function loadFavs() {
+    return api('/api/favs').then(function (l) { favSet = {}; (l || []).forEach(function (c) { favSet[c.url] = 1; }); return l || []; });
+  }
+  function play(c) {
+    say('Starting: ' + c.name);
+    api('/api/play', { url: c.url }).then(function () { say('Playing: ' + c.name); }, function (e) { say('Could not play: ' + e.message); });
+  }
+  function rows(items) {
+    list.textContent = '';
+    if (!items || !items.length) { msg('Nothing here.'); return; }
+    var frag = document.createDocumentFragment();
+    items.forEach(function (c) {
+      var r = el('div', 'ch-row');
+      var n = el('div', 'n', c.name); n.onclick = function () { play(c); };
+      var s = el('button', 's', favSet[c.url] ? '\u2605' : '\u2606');
+      s.onclick = function (ev) {
+        ev.stopPropagation();
+        var on = !!favSet[c.url];
+        api(on ? '/api/favs/remove' : '/api/favs/add', { url: c.url }).then(function () {
+          if (on) delete favSet[c.url]; else favSet[c.url] = 1;
+          s.textContent = on ? '\u2606' : '\u2605';
+          if (view === 'favs' && on) r.remove();
+        }, function (e) { say('Error: ' + e.message); });
+      };
+      r.appendChild(n); r.appendChild(s); frag.appendChild(r);
+    });
+    list.appendChild(frag);
+  }
+
+  function showCountries() {
+    view = 'countries'; country = ''; inp.value = ''; setTitle('Channels');
+    msg('Loading countries...');
+    Promise.all([api('/api/countries'), loadFavs().catch(function () { return []; })]).then(function (res) {
+      var l = res[0]; list.textContent = '';
+      var frag = document.createDocumentFragment();
+      l.forEach(function (c) {
+        var r = el('div', 'ch-row');
+        r.appendChild(el('div', 'n', c.name)); r.appendChild(el('div', 'c', String(c.count)));
+        r.onclick = function () { showCountry(c.name); };
+        frag.appendChild(r);
+      });
+      list.appendChild(frag);
+    }, function (e) { fail(e, showCountries); });
+  }
+  function showCountry(name) {
+    view = 'country'; country = name; setTitle(name); msg('Loading...');
+    api('/api/channels?country=' + encodeURIComponent(name)).then(rows, function (e) { fail(e, function () { showCountry(name); }); });
+  }
+  function showFavs() {
+    view = 'favs'; setTitle('Favorites'); inp.value = ''; msg('Loading...');
+    loadFavs().then(rows, function (e) { fail(e, showFavs); });
+  }
+  function runSearch(q) {
+    view = 'search'; setTitle('Search'); msg('Searching...');
+    api('/api/search?q=' + encodeURIComponent(q) + '&limit=200').then(rows, function (e) { fail(e, function () { runSearch(q); }); });
+  }
+
+  bBack.onclick = function () { if (view === 'country' || view === 'favs' || view === 'search') showCountries(); else close(); };
+  bFav.onclick = showFavs;
+  bRef.onclick = function () { say('Refreshing playlist...'); api('/api/refresh', {}).then(function () { say('Playlist refreshed'); showCountries(); }, function (e) { say('Error: ' + e.message); }); };
+  inp.oninput = function () {
+    clearTimeout(timer); var q = inp.value.trim();
+    timer = setTimeout(function () { if (q.length >= 2) runSearch(q); else if (!q) showCountries(); }, 450);
+  };
+
+  function open() {
+    ov.classList.add('open'); say(isBox() ? 'Box' : 'DIGI');
+    if (view === 'countries' || !list.firstChild) showCountries();
+  }
+  function close() { ov.classList.remove('open'); }
+  window.openChannels = open;
+  window.addEventListener('popstate', function () { if (ov.classList.contains('open')) close(); });
+
+  function addButton() {
+    if ($('ch-btn')) return;
+    var apps = $('apps-btn'), b;
+    if (apps) {
+      b = apps.cloneNode(true); b.removeAttribute('onclick'); b.textContent = '\uD83C\uDF0D';
+      apps.parentNode.insertBefore(b, apps.nextSibling);
+    } else {
+      b = document.createElement('button'); b.textContent = '\uD83C\uDF0D';
+      b.style.cssText = 'position:fixed;right:12px;bottom:12px;z-index:9000;font-size:22px;padding:10px 12px;border-radius:12px;border:1px solid #2b3744;background:#18212b;color:#e6edf3';
+      document.body.appendChild(b);
+    }
+    b.id = 'ch-btn'; b.title = 'Channels'; b.onclick = open;
+  }
+  function sync() {
+    addButton();
+    var b = $('ch-btn'); if (!b) return;
+    b.style.display = (lsGet('last_device') || 'samsung') === 'samsung' ? 'none' : 'flex';
+  }
+  setInterval(sync, 700); sync();
+})();
+</script>
 </body>
 </html>
 
