@@ -4846,12 +4846,32 @@ window._digiRetry = setTimeout(connectDigi, Math.min(1000 * (digiFailCount + 1),
 /* HW VOLUME */
 (function () {
   var stopT = null, lastT = 0;
+  function mode() {
+    try {
+      var t = (document.getElementById('app-title') || {}).textContent || '';
+      if (/BOX/i.test(t)) return 'box';
+      if (/DIGI/i.test(t)) return 'digi';
+      if (window._boxMode) return 'box';
+    } catch (e) {}
+    return 'tv';
+  }
   window.addEventListener('hwvolume', function (e) {
-    var up = e.detail === 'up';
-    var now = Date.now();
+    var up = e.detail === 'up', now = Date.now(), m = mode();
+    if (m === 'box' || m === 'digi') {
+      if (now - lastT < 150) return;     // holding the key repeats fast: send at a calm pace
+      lastT = now;
+      try {
+        if (typeof digiWs !== 'undefined' && digiWs && digiWs.readyState === 1) {
+          digiWs.send(JSON.stringify({ action: 'key', key: up ? 'VOL_UP' : 'VOL_DOWN', keycode: up ? 24 : 25 }));
+        } else if (typeof showToast === 'function') {
+          showToast((m === 'box' ? 'Box' : 'DIGI') + ' bridge not connected');
+        }
+      } catch (x) {}
+      return;
+    }
     clearTimeout(stopT);
     stopT = setTimeout(function () { try { stopRepeat(); } catch (x) {} }, 220);
-    if (now - lastT < 120) return;          // holding the key repeats fast: send at a calm pace
+    if (now - lastT < 120) return;
     lastT = now;
     try { startRepeat(up ? 'KEY_VOLUP' : 'KEY_VOLDOWN', 'vol', up ? 1 : -1); } catch (x) {}
   });
