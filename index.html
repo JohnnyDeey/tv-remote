@@ -4842,6 +4842,21 @@ window._digiRetry = setTimeout(connectDigi, Math.min(1000 * (digiFailCount + 1),
 })();
 </script>
 <style id="hide-app-title">#app-title{display:none !important}</style>
+<script>
+/* HW VOLUME */
+(function () {
+  var stopT = null, lastT = 0;
+  window.addEventListener('hwvolume', function (e) {
+    var up = e.detail === 'up';
+    var now = Date.now();
+    clearTimeout(stopT);
+    stopT = setTimeout(function () { try { stopRepeat(); } catch (x) {} }, 220);
+    if (now - lastT < 120) return;          // holding the key repeats fast: send at a calm pace
+    lastT = now;
+    try { startRepeat(up ? 'KEY_VOLUP' : 'KEY_VOLDOWN', 'vol', up ? 1 : -1); } catch (x) {}
+  });
+})();
+</script>
 </body>
 </html>
 
