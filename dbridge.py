@@ -9,7 +9,22 @@ PORT = 8765
 launched_apps = []
 ADB = ["/data/data/com.termux/files/usr/bin/adb", "-s", "localhost:5555", "shell"]
 
+import socket as _gs
+_gt = _gs.socket()
+_gt.settimeout(0.5)
+if _gt.connect_ex(("127.0.0.1", 8765)) == 0:
+    raise SystemExit(0)
+_gt.close()
+
 SKIP_PKGS = {"com.android.systemui", "com.android.tv.settings", "com.termux", "com.control.device"}
+
+def _resolve_alive(p, alive):
+    q = p
+    while q.count('.') >= 2:
+        if q in alive:
+            return q
+        q = q.rsplit('.', 1)[0]
+    return p
 
 def real_running_apps():
     # apps with a live task on the decoder, most recent first
@@ -20,7 +35,7 @@ def real_running_apps():
         return launched_apps
     apps = []
     for m in re.finditer(r"Recent #\d+: Task\{[^}]*?type=standard A=\d+:([\w.]+)", out):
-        pkg = m.group(1)
+        pkg = _resolve_alive(m.group(1), alive)
         if not pkg.startswith(tuple(SKIP_PKGS)) and pkg not in apps and pkg in alive:
             apps.append(pkg)
     return apps
@@ -80,6 +95,9 @@ SHELL_ALLOW = [
     r"head -3 /proc/meminfo",
     r"cat /sdcard/app_meta\.json 2>/dev/null",
     r"am force-stop [A-Za-z0-9_.]+",
+    r"cmd wifi set-wifi-enabled (enabled|disabled)",
+    r"cmd wifi set-scan-always-available (enabled|disabled)",
+    r"cmd wifi status \| head -n 2",
 ]
 
 async def handler(websocket):
@@ -144,7 +162,7 @@ async def handler(websocket):
 
             elif action == "launch_app":
                 package = data.get("package", "")
-                subprocess.run(ADB + ["monkey", "-p", package, "-c", "android.intent.category.LAUNCHER", "1"])
+                (lambda r: r if "No activities found" not in ((r.stdout or "") + (r.stderr or "")) else subprocess.run(ADB + ["monkey", "-p", package, "-c", "android.intent.category.LEANBACK_LAUNCHER", "1"], capture_output=True, text=True))(subprocess.run(ADB + ["monkey", "-p", package, "-c", "android.intent.category.LAUNCHER", "1"], capture_output=True, text=True))
                 if package and package not in launched_apps:
                     launched_apps.append(package)
 
@@ -293,6 +311,53 @@ async def keep_adb_alive():
         except:
             reconnect_adb()
         await asyncio.sleep(30)
+
+def _port_open(port):
+    s = socket.socket()
+    s.settimeout(0.5)
+    try:
+        s.connect(("127.0.0.1", port))
+        return True
+    except Exception:
+        return False
+    finally:
+        s.close()
+
+
+def _channels_loop():
+    # decoder only: runs /sdcard/channels.py and restarts it when it stops or the file changes
+    import sys, time, hashlib
+    path = "/sdcard/channels.py"
+    try:
+        subprocess.run(["pkill", "-f", path], capture_output=True)
+    except Exception:
+        pass
+    time.sleep(1)
+    child = None
+    last = None
+    while True:
+        try:
+            if os.path.exists(path):
+                with open(path, "rb") as fh:
+                    h = hashlib.md5(fh.read()).hexdigest()
+                if child is not None and (h != last or child.poll() is not None):
+                    if child.poll() is None:
+                        child.terminate()
+                        try:
+                            child.wait(5)
+                        except Exception:
+                            pass
+                    child = None
+                if child is None and not _port_open(8766):
+                    child = subprocess.Popen([sys.executable, path], stdout=open("/sdcard/channels.log", "a"), stderr=subprocess.STDOUT)
+                    last = h
+        except Exception:
+            pass
+        time.sleep(10)
+
+
+threading.Thread(target=_channels_loop, daemon=True).start()
+
 
 async def main():
     async with websockets.serve(handler, "0.0.0.0", PORT):

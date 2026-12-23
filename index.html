@@ -927,13 +927,14 @@ function makeAdbLink(ip, name) {
   function escapeText(t) { return Array.from(t).map(function (c) { return special[c] || c; }).join('').replace(/ /g, '%s'); }
 
   var SKIP = ['com.android.systemui', 'com.android.tv.settings', 'com.termux', 'com.control.device'];
+  function resolveAlive(p, alive) { var q = p; while ((q.match(/\./g) || []).length >= 2) { if (alive[q]) return q; q = q.slice(0, q.lastIndexOf('.')); } return p; }
   async function runningApps() {
     var rec = await sh("dumpsys activity recents | grep 'Recent #'");
     var ps = await sh('ps -A -o NAME');
     var alive = {}; ps.split(/\s+/).forEach(function (p) { alive[p.split(':')[0]] = true; });
     var apps = [], re = /Recent #\d+: Task\{[^}]*?type=standard A=\d+:([\w.]+)/g, m;
     while ((m = re.exec(rec))) {
-      var p = m[1];
+      var p = resolveAlive(m[1], alive);
       if (!SKIP.some(function (s) { return p.indexOf(s) === 0; }) && apps.indexOf(p) < 0 && alive[p]) apps.push(p);
     }
     return apps;
@@ -1266,8 +1267,8 @@ function showAppMenu(pkg) {
     try {
       var r = await adb.shell({ command: 'pm uninstall --user 0 ' + pkg });
       if (/Success/i.test(r.output || '')) { showToast(name + ' uninstalled'); setTimeout(function () { try { showAppsLauncher(); } catch (e) {} }, 800); }
-      else showToast('Could not uninstall ' + name);
-    } catch (e) { showToast('Could not uninstall ' + name); }
+      else showToast('Uninstall failed: ' + String(r.output || r.error || 'no reply').trim().slice(0, 140));
+    } catch (e) { showToast('Uninstall error: ' + String((e && e.message) || e).slice(0, 140)); }
   };
 }
 </script>
