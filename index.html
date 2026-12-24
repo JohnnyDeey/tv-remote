@@ -4534,7 +4534,8 @@ window._digiRetry = setTimeout(connectDigi, Math.min(1000 * (digiFailCount + 1),
     '#ch-top input{flex:1;min-width:0;padding:9px 10px;border-radius:10px;border:1px solid #2b3744;background:#111820;color:#e6edf3;font-size:15px}' +
     '#ch-ov button{border:1px solid #2b3744;background:#18212b;color:#e6edf3;border-radius:10px;padding:9px 10px;font-size:16px;cursor:pointer}' +
     '#ch-ov button:active{background:#223040}' +
-    '#ch-title{font-weight:700;white-space:nowrap;font-size:14px}' +
+    '#ch-title{display:none}' +
+    '#ch-status{cursor:pointer}' +
     '#ch-list{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch}' +
     '.ch-row{display:flex;align-items:center;gap:10px;padding:12px 14px;border-bottom:1px solid #151d26}' +
     '.ch-row .n{flex:1;min-width:0}' +
@@ -4566,16 +4567,32 @@ window._digiRetry = setTimeout(connectDigi, Math.min(1000 * (digiFailCount + 1),
   var list = el('div'); list.id = 'ch-list';
   var bar = el('div'); bar.id = 'ch-bar';
   var status = el('div', '', ''); status.id = 'ch-status';
-  bar.appendChild(status);
-  [['prev', '\u23EE'], ['pause', '\u23EF'], ['next', '\u23ED'], ['stop', '\u23F9']].forEach(function (k) {
+  function stepChannel(d) {
+    if (!nowUrl || !nowGroup) { say('Nothing playing'); return; }
+    var grp = nowGroup, cur = nowUrl;
+    api('/api/channels?country=' + encodeURIComponent(grp)).then(function (l) {
+      l = l || [];
+      var i = -1;
+      for (var j = 0; j < l.length; j++) { if (l[j].url === cur) { i = j; break; } }
+      if (i < 0 || l.length < 2) { say(l.length < 2 ? 'Only one channel in ' + grp : 'Channel not found in ' + grp); return; }
+      var c = l[(i + d + l.length) % l.length];
+      play({ name: c.name, url: c.url, group: c.group || grp });
+    }, function (e) { say('Not connected: ' + e.message); });
+  }
+  var barBtns = {};
+  [['prev', '\u23EE'], ['next', '\u23ED'], ['pause', '\u23EF'], ['stop', '\u23F9']].forEach(function (k) {
     var b = el('button', '', k[1]);
     b.onclick = function () {
+      if (k[0] === 'prev') { stepChannel(-1); return; }
+      if (k[0] === 'next') { stepChannel(1); return; }
       api('/api/key', { key: k[0] }).then(function () {
         if (k[0] === 'stop') { nowUrl = ''; nowGroup = ''; nowName = ''; lsSet(nowKey() + 'n', ''); lsSet(nowKey(), ''); lsSet(nowKey() + 'g', ''); refreshNow(); say('Stopped'); }
       }, function (e) { say('Not connected: ' + e.message); });
     };
-    bar.appendChild(b);
+    barBtns[k[0]] = b;
   });
+  bar.appendChild(barBtns.prev); bar.appendChild(barBtns.next); bar.appendChild(status); bar.appendChild(barBtns.pause); bar.appendChild(barBtns.stop);
+  status.onclick = function () { if (nowName && nowGroup) showCountry(nowGroup); };
   ov.appendChild(top); ov.appendChild(list); ov.appendChild(bar);
   document.body.appendChild(ov);
 
