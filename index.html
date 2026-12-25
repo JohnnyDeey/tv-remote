@@ -4895,6 +4895,130 @@ window._digiRetry = setTimeout(connectDigi, Math.min(1000 * (digiFailCount + 1),
   });
 })();
 </script>
+<script>
+/* IP LISTS */
+(function(){
+  var DEV = {
+    tv:   { key: 'tv_ip',     list: 'ip_list_tv',   input: 'tv-ip-input' },
+    digi: { key: 'bridge_ip', list: 'ip_list_digi', input: 'bridge-ip-input' },
+    box:  { key: 'box_ip',    list: 'ip_list_box',  input: 'box-ip-input' }
+  };
+  var RX = /^\d{1,3}(\.\d{1,3}){3}$/;
+  var MAX = 12;
+  var rawSet = Storage.prototype.setItem;
+
+  function get(name){
+    try { var a = JSON.parse(localStorage.getItem(DEV[name].list) || '[]'); return Array.isArray(a) ? a.filter(function(x){ return RX.test(x); }) : []; } catch(e){ return []; }
+  }
+  function put(name, a){ try { rawSet.call(localStorage, DEV[name].list, JSON.stringify(a.slice(0, MAX))); } catch(e){} }
+  function add(name, ip){
+    ip = (ip || '').trim();
+    if (!RX.test(ip)) return;
+    var a = get(name).filter(function(x){ return x !== ip; });
+    a.unshift(ip);
+    put(name, a);
+  }
+  function remove(name, ip){ put(name, get(name).filter(function(x){ return x !== ip; })); }
+
+  Storage.prototype.setItem = function(k, v){
+    var r = rawSet.apply(this, arguments);
+    try {
+      if (this === localStorage) {
+        for (var n in DEV) { if (DEV[n].key === k) add(n, String(v)); }
+      }
+    } catch(e){}
+    return r;
+  };
+
+  function seed(){
+    for (var n in DEV) { try { add(n, localStorage.getItem(DEV[n].key) || ''); } catch(e){} }
+    try {
+      if (typeof NET_PROFILES !== 'undefined') NET_PROFILES.forEach(function(p){
+        add('digi', p.bridge); add('tv', p.tv); if (p.box) add('box', p.box);
+      });
+    } catch(e){}
+  }
+
+  function toast(m){ try { showToast(m); } catch(e){} }
+
+  function apply(name, ip){
+    var inp = document.getElementById(DEV[name].input);
+    if (inp) inp.value = ip;
+    if (name === 'tv') { try { updateTvIp(); } catch(e){} }
+    else if (name === 'digi') {
+      var cs = window.closeSettings;
+      window.closeSettings = function(){};
+      try { updateBridgeIp(); } catch(e){} finally { window.closeSettings = cs; }
+    } else {
+      var b = document.getElementById('box-ip-save');
+      if (b) b.click();
+    }
+  }
+
+  function build(name){
+    var inp = document.getElementById(DEV[name].input);
+    if (!inp) return;
+    var row = inp.closest ? inp.closest('.set-row') : inp.parentNode;
+    if (!row || !row.parentNode) return;
+    var id = 'ipl-' + name, wrap = document.getElementById(id);
+    if (!wrap) {
+      wrap = document.createElement('div');
+      wrap.id = id;
+      wrap.className = 'set-row';
+      wrap.style.marginTop = '8px';
+      var sel = document.createElement('select');
+      sel.className = 'set-in';
+      var del = document.createElement('button');
+      del.className = 'set-btn';
+      del.textContent = '\u2715';
+      del.title = 'Remove this address from the list';
+      del.style.padding = '10px 12px';
+      sel.onchange = function(){
+        if (!sel.value) return;
+        apply(name, sel.value);
+        paint(name);
+      };
+      del.onclick = function(){
+        if (!sel.value) { toast('Pick an address first'); return; }
+        var gone = sel.value;
+        remove(name, gone);
+        sel.value = '';
+        paint(name);
+        toast(gone + ' removed');
+      };
+      wrap.appendChild(sel); wrap.appendChild(del);
+      row.parentNode.insertBefore(wrap, row.nextSibling);
+    }
+    paint(name);
+  }
+
+  function paint(name){
+    var wrap = document.getElementById('ipl-' + name);
+    if (!wrap) return;
+    var sel = wrap.firstChild, a = get(name), cur = '';
+    try { cur = localStorage.getItem(DEV[name].key) || ''; } catch(e){}
+    var sig = JSON.stringify([a, cur, sel.value]);
+    if (sel.getAttribute('data-sig') === sig) return;
+    var keep = sel.value;
+    sel.textContent = '';
+    var o0 = document.createElement('option');
+    o0.value = ''; o0.textContent = a.length ? 'Saved addresses (' + a.length + ')' : 'No saved addresses yet';
+    sel.appendChild(o0);
+    a.forEach(function(ip){
+      var o = document.createElement('option');
+      o.value = ip; o.textContent = (ip === cur ? '\u2713 ' : '') + ip;
+      sel.appendChild(o);
+    });
+    sel.value = a.indexOf(keep) >= 0 ? keep : '';
+    sel.setAttribute('data-sig', JSON.stringify([a, cur, sel.value]));
+  }
+
+  function tick(){ for (var n in DEV) build(n); }
+  seed();
+  tick();
+  setInterval(tick, 1200);
+})();
+</script>
 </body>
 </html>
 
