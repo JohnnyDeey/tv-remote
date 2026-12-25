@@ -5110,6 +5110,123 @@ window._digiRetry = setTimeout(connectDigi, Math.min(1000 * (digiFailCount + 1),
   document.addEventListener('visibilitychange', function(){ if (!document.hidden) sync(); });
 })();
 </script>
+<script>
+/* IP FIND */
+(function(){
+  var RX = /^\d{1,3}(\.\d{1,3}){3}$/;
+  var DEV = {
+    tv:   { label: 'TV',      key: 'tv_ip',     list: 'ip_list_tv',   input: 'tv-ip-input',     port: 8002, secure: true },
+    digi: { label: 'Decoder', key: 'bridge_ip', list: 'ip_list_digi', input: 'bridge-ip-input', port: 8765, secure: false },
+    box:  { label: 'Box',     key: 'box_ip',    list: 'ip_list_box',  input: 'box-ip-input',    port: 8765, secure: false }
+  };
+  var TIMEOUT = 2500, FAST = 2200;
+  var running = false, lastRun = 0, msgs = {};
+
+  function ls(k){ try { return localStorage.getItem(k) || ''; } catch(e){ return ''; } }
+  function list(n){
+    try { var a = JSON.parse(ls(DEV[n].list) || '[]'); return Array.isArray(a) ? a.filter(function(x){ return RX.test(x); }) : []; } catch(e){ return []; }
+  }
+  function current(n){
+    var v = ls(DEV[n].key);
+    if (n === 'box') { try { if (window.boxIpNow) v = window.boxIpNow() || v; } catch(e){} }
+    return RX.test(v) ? v : '';
+  }
+  function toast(m){ try { showToast(m); } catch(e){} }
+
+  // 'ok' = service answered, 'host' = address reached but service refused, 'none' = no answer
+  function probe(n, ip){
+    return new Promise(function(res){
+      var t0 = Date.now(), done = false, w;
+      function fin(r){ if (done) return; done = true; try { w.close(); } catch(e){} res(r); }
+      var tm = setTimeout(function(){ fin('none'); }, TIMEOUT);
+      try { w = new WebSocket((DEV[n].secure ? 'wss://' : 'ws://') + ip + ':' + DEV[n].port); } catch(e){ clearTimeout(tm); return fin('none'); }
+      w.onopen = function(){ clearTimeout(tm); fin('ok'); };
+      w.onerror = function(){ clearTimeout(tm); fin(Date.now() - t0 < FAST ? 'host' : 'none'); };
+    });
+  }
+
+  function apply(n, ip){
+    var inp = document.getElementById(DEV[n].input);
+    if (inp) inp.value = ip;
+    if (n === 'tv') { try { updateTvIp(); } catch(e){} return; }
+    if (n === 'digi') {
+      var cs = window.closeSettings;
+      window.closeSettings = function(){};
+      try { updateBridgeIp(); } catch(e){} finally { window.closeSettings = cs; }
+      return;
+    }
+    try { localStorage.setItem('box_ip', ip); } catch(e){}
+    if (window._boxMode) { try { if (digiWs) { digiWs.close(); } digiWs = null; connectDigi(); } catch(e){} }
+  }
+
+  function show(n, text){
+    msgs[n] = text;
+    var el = document.getElementById('ipf-' + n);
+    if (el) el.textContent = text;
+  }
+
+  function findOne(n, auto){
+    var cur = current(n), saved = list(n);
+    var cands = [];
+    if (cur) cands.push(cur);
+    saved.forEach(function(x){ if (cands.indexOf(x) < 0) cands.push(x); });
+    if (!cands.length) { show(n, 'No address saved yet.'); return Promise.resolve(); }
+    return Promise.all(cands.map(function(ip){ return probe(n, ip).then(function(r){ return { ip: ip, r: r }; }); })).then(function(rs){
+      var by = {}; rs.forEach(function(x){ by[x.ip] = x.r; });
+      var pick = '';
+      if (cur && by[cur] === 'ok') pick = cur;
+      if (!pick) { for (var i = 0; i < rs.length; i++) { if (rs[i].r === 'ok') { pick = rs[i].ip; break; } } }
+      if (!pick && cur && by[cur] === 'host') pick = cur;
+      if (!pick) { for (var j = 0; j < rs.length; j++) { if (rs[j].r === 'host') { pick = rs[j].ip; break; } } }
+      if (!pick) {
+        show(n, 'None of the ' + cands.length + ' saved address' + (cands.length > 1 ? 'es' : '') + ' answers. The device is probably on another Wi-Fi, or switched off.');
+        return;
+      }
+      var up = by[pick] === 'ok';
+      if (pick === cur) {
+        show(n, up ? '\u2713 ' + pick + ' answers.' : pick + ' is reachable but the ' + (n === 'tv' ? 'TV refused the connection (check the certificate)' : 'bridge is not running') + '.');
+      } else {
+        apply(n, pick);
+        show(n, 'Switched to ' + pick + (up ? '.' : ' (reachable, but the ' + (n === 'tv' ? 'TV refused' : 'bridge is not running') + ').'));
+        toast(DEV[n].label + ': switched to ' + pick);
+      }
+    });
+  }
+
+  function findAll(auto){
+    if (running) return Promise.resolve();
+    running = true; lastRun = Date.now();
+    var names = Object.keys(DEV);
+    names.forEach(function(n){ if (!auto) show(n, 'Looking...'); });
+    return Promise.all(names.map(function(n){ return findOne(n, auto); })).catch(function(){}).then(function(){ running = false; });
+  }
+  window.ipFindNow = function(){ return findAll(false); };
+
+  function build(){
+    Object.keys(DEV).forEach(function(n){
+      var wrap = document.getElementById('ipl-' + n);
+      if (!wrap || document.getElementById('ipf-btn-' + n)) return;
+      var b = document.createElement('button');
+      b.className = 'set-btn'; b.id = 'ipf-btn-' + n;
+      b.textContent = '\uD83D\uDD0E'; b.title = 'Find a working address';
+      b.style.padding = '10px 12px';
+      b.onclick = function(){ findAll(false); };
+      wrap.appendChild(b);
+      var s = document.createElement('div');
+      s.className = 'set-sub'; s.id = 'ipf-' + n;
+      s.textContent = msgs[n] || '';
+      wrap.parentNode.insertBefore(s, wrap.nextSibling);
+    });
+  }
+
+  function auto(){ if (Date.now() - lastRun > 15000) findAll(true); }
+  setInterval(build, 1200);
+  setTimeout(function(){ findAll(true); }, 4000);
+  window.addEventListener('online', function(){ setTimeout(auto, 1500); });
+  try { if (navigator.connection) navigator.connection.addEventListener('change', function(){ setTimeout(auto, 1500); }); } catch(e){}
+  document.addEventListener('visibilitychange', function(){ if (!document.hidden) setTimeout(auto, 800); });
+})();
+</script>
 </body>
 </html>
 
