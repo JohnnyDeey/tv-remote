@@ -4526,6 +4526,7 @@ window._digiRetry = setTimeout(connectDigi, Math.min(1000 * (digiFailCount + 1),
     return Math.round(h / 24) + ' d ago';
   }
 
+  var drawTok = 0;
   var css = document.createElement('style');
   css.textContent =
     '#ch-ov{position:fixed;inset:0;z-index:99990;display:none;flex-direction:column;background:#0b0f14;color:#e6edf3;font:15px system-ui,sans-serif}' +
@@ -4542,6 +4543,7 @@ window._digiRetry = setTimeout(connectDigi, Math.min(1000 * (digiFailCount + 1),
     '.ch-row .nm{overflow:hidden;text-overflow:ellipsis}' +
     '.ch-row .g{color:#7d8b99;font-size:12px;margin-top:2px}' +
     '.ch-row .c{color:#7d8b99;font-size:13px}' +
+    '.ch-row{content-visibility:auto;contain-intrinsic-size:auto 52px}' +
     '.ch-row .s{border:none!important;background:none!important;font-size:20px;padding:2px 8px!important}' +
     '.ch-row .dot{width:10px;height:10px;border-radius:50%;background:transparent;flex:none}' +
     '.ch-row .fl{font-size:20px;flex:none;width:28px;text-align:center}' +
@@ -4620,7 +4622,7 @@ window._digiRetry = setTimeout(connectDigi, Math.min(1000 * (digiFailCount + 1),
     }, function () {});
   }
   function msg(text, retry) {
-    list.textContent = '';
+    drawTok++; list.textContent = '';
     var d = el('div', '', text); d.id = 'ch-msg';
     if (retry) { var b = el('button', '', 'Try again'); b.style.marginTop = '12px'; b.onclick = retry; d.appendChild(el('br')); d.appendChild(b); }
     list.appendChild(d);
@@ -4675,26 +4677,33 @@ window._digiRetry = setTimeout(connectDigi, Math.min(1000 * (digiFailCount + 1),
   function renderList(items, o) {
     list.textContent = '';
     if (!items.length) { msg(inp.value.trim() ? 'No match.' : 'Nothing here.'); return; }
-    var frag = document.createDocumentFragment();
-    items.forEach(function (c) { frag.appendChild(chRow(c, o)); });
-    if (o && o.footer) frag.appendChild(o.footer());
-    list.appendChild(frag);
+    drawRows(items, function (c) { return chRow(c, o); }, o && o.footer);
+  }
+  function drawRows(items, make, footer) {
+    var tok = ++drawTok, i = 0;
+    function chunk(n) {
+      if (tok !== drawTok) return;
+      var frag = document.createDocumentFragment(), end = Math.min(items.length, i + n);
+      for (; i < end; i++) frag.appendChild(make(items[i]));
+      if (i >= items.length && footer) frag.appendChild(footer());
+      list.appendChild(frag);
+      if (i < items.length) requestAnimationFrame(function () { chunk(40); });
+    }
+    chunk(30);
   }
   function renderCountries(f) {
     var items = allCountries.filter(function (c) { return !f || c.name.toLowerCase().indexOf(f) >= 0; });
     list.textContent = '';
     if (!items.length) { msg('No country matches "' + f + '".'); return; }
-    var frag = document.createDocumentFragment();
-    items.forEach(function (c) {
+    drawRows(items, function (c) {
       var r = el('div', 'ch-row'); r.setAttribute('data-name', c.name);
       if (nowUrl && c.name === nowGroup) r.classList.add('on');
       r.appendChild(el('span', 'dot'));
       var n = el('div', 'n'); n.appendChild(el('div', 'nm', c.name));
       r.appendChild(flagEl(c.name)); r.appendChild(n); r.appendChild(el('div', 'c', String(c.count)));
       r.onclick = function () { showCountry(c.name); };
-      frag.appendChild(r);
+      return r;
     });
-    list.appendChild(frag);
   }
   function groupSub(c) { return c.group || ''; }
 
@@ -4702,7 +4711,7 @@ window._digiRetry = setTimeout(connectDigi, Math.min(1000 * (digiFailCount + 1),
     country = ''; inp.value = ''; setView('countries', 'Channels');
     msg('Loading countries...');
     Promise.all([api('/api/countries'), loadFavs().catch(function () { return []; })]).then(function (res) {
-      allCountries = res[0] || []; renderCountries('');
+      var _t = performance.now(); allCountries = res[0] || []; renderCountries(''); try { crumb('ch countries ' + allCountries.length + ' drawn in ' + Math.round(performance.now() - _t) + 'ms'); } catch (e) {}
     }, function (e) { fail(e, showCountries); });
   }
   function showCountry(name) {
