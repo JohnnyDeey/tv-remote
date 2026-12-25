@@ -2150,7 +2150,7 @@ function openBridgeControl() {
     if (reconnectTimer) { clearTimeout(reconnectTimer); reconnectTimer = null; }
     connecting = true;
     tvState = 'connecting';
-    token = localStorage.getItem('samsung_tv_token_' + TV_IP) || '';
+    token = localStorage.getItem('samsung_tv_token_' + TV_IP) || localStorage.getItem('samsung_tv_token') || '';
     const url = token
       ? `wss://${TV_IP}:8002/api/v2/channels/samsung.remote.control?name=${APP_NAME}&token=${token}`
       : `wss://${TV_IP}:8002/api/v2/channels/samsung.remote.control?name=${APP_NAME}`;
@@ -5234,6 +5234,42 @@ window._digiRetry = setTimeout(connectDigi, Math.min(1000 * (digiFailCount + 1),
   window.addEventListener('online', function(){ setTimeout(auto, 1500); });
   try { if (navigator.connection) navigator.connection.addEventListener('change', function(){ setTimeout(auto, 1500); }); } catch(e){}
   document.addEventListener('visibilitychange', function(){ if (!document.hidden) setTimeout(auto, 800); });
+})();
+</script>
+<script>
+/* DIGI WATCH */
+(function () {
+  if (window.__digiWatch) return; window.__digiWatch = 1;
+  var replies = 0, watched = null;
+  function cur() { try { return typeof digiWs !== 'undefined' ? digiWs : null; } catch (e) { return null; } }
+  function attach() {
+    var w = cur();
+    if (w && w !== watched) { watched = w; w.addEventListener('message', function () { replies++; }); }
+  }
+  function revive(w, why) {
+    console.warn('digi watch: ' + why + ', reconnecting');
+    try { w.close(); } catch (e) {}
+    setTimeout(function () {
+      if (cur() === w) { try { digiWs = null; } catch (e) {} }
+      try { connectDigi(); } catch (e) {}
+    }, 1200);
+  }
+  function probe(why) {
+    attach();
+    var w = cur();
+    if (!w || w.readyState !== 1) return;
+    var before = replies;
+    try { w.send(JSON.stringify({ action: 'get_app_meta' })); } catch (e) {}
+    setTimeout(function () {
+      if (cur() === w && w.readyState === 1 && replies === before) revive(w, 'no reply (' + why + ')');
+    }, 4000);
+  }
+  setInterval(function () { if (!document.hidden) probe('timer'); }, 15000);
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden) return;
+    var w = cur();
+    if (!w || w.readyState > 1) { try { connectDigi(); } catch (e) {} } else probe('resume');
+  });
 })();
 </script>
 </body>
